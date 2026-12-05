@@ -347,6 +347,56 @@ public class RowFactory<T> : RowFactory
     }
 
     /// <summary>
+    /// Reads the remaining rows of the current result lazily, tokenizing the columns once
+    /// </summary>
+    public IEnumerable<T> ReadUnbuffered(DbDataReader reader)
+    {
+        if (!reader.Read()) yield break;
+
+        int fieldCount = reader.FieldCount;
+        int[]? lease = null;
+        Lease(fieldCount, ref lease); // tokens must outlive the yields, so: an array, not the stack
+        try
+        {
+            var tokenState = Tokenize(reader, new Span<int>(lease, 0, fieldCount), 0);
+            do
+            {
+                yield return Read(reader, new ReadOnlySpan<int>(lease, 0, fieldCount), 0, tokenState);
+            }
+            while (reader.Read());
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(lease!);
+        }
+    }
+
+    /// <summary>
+    /// Reads the remaining rows of the current result lazily, tokenizing the columns once
+    /// </summary>
+    public async IAsyncEnumerable<T> ReadUnbufferedAsync(DbDataReader reader, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (!await reader.ReadAsync(cancellationToken)) yield break;
+
+        int fieldCount = reader.FieldCount;
+        int[]? lease = null;
+        Lease(fieldCount, ref lease);
+        try
+        {
+            var tokenState = Tokenize(reader, new Span<int>(lease, 0, fieldCount), 0);
+            do
+            {
+                yield return Read(reader, new ReadOnlySpan<int>(lease, 0, fieldCount), 0, tokenState);
+            }
+            while (await reader.ReadAsync(cancellationToken));
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(lease!);
+        }
+    }
+
+    /// <summary>
     /// Gets the row parser for a specific row on a data reader. This allows for type switching every row based on, for example, a TypeId column.
     /// You could return a collection of the base type but have each more specific.
     /// </summary>

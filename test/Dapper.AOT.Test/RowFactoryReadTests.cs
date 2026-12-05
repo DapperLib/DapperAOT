@@ -32,6 +32,31 @@ public class RowFactoryReadTests
         Assert.Equal(values, await Factory.ReadBufferedAsync(Reader(values)));
     }
 
+    [Theory]
+    [InlineData(new int[0])]
+    [InlineData(new[] { 1 })]
+    [InlineData(new[] { 1, 2, 3 })]
+    public async Task ReadUnbuffered(int[] values)
+    {
+        Assert.Equal(values, Factory.ReadUnbuffered(Reader(values)));
+        var list = new System.Collections.Generic.List<int>();
+        await foreach (var value in Factory.ReadUnbufferedAsync(Reader(values))) list.Add(value);
+        Assert.Equal(values, list);
+    }
+
+    [Fact]
+    public void ReadUnbufferedIsLazy()
+    {
+        using var reader = Reader(1, 2, 3);
+        using (var iter = Factory.ReadUnbuffered(reader).GetEnumerator())
+        {
+            Assert.True(iter.MoveNext());
+            Assert.Equal(1, iter.Current);
+        } // abandoned early: the rest is left unread
+        Assert.True(reader.Read());
+        Assert.Equal(2, reader.GetInt32(0));
+    }
+
     [Fact]
     public async Task ReadBufferedManyColumns()
     {

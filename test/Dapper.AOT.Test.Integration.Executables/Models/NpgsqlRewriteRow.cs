@@ -10,4 +10,4 @@ public class NpgsqlRewriteRow
 }
 
 public sealed record NpgsqlRewriteResult(int Inserted, NpgsqlRewriteRow Row, int BatchAffected, int Count,
-    NpgsqlRewriteRow? Missing, string? AsyncName, int AsyncCount, string? Typed, string? Lists, string? Cancelled);
+    NpgsqlRewriteRow? Missing, string? AsyncName, int AsyncCount, string? Typed, string? Lists, string? Cancelled, string? Unbuffered);

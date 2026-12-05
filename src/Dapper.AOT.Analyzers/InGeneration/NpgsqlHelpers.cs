@@ -548,5 +548,109 @@ namespace Dapper.Aot.Generated
                 if (close) connection.Close();
             }
         }
+
+        // unbuffered (one statement): as today, the command is built, and the connection opened, on the
+        // first MoveNext rather than at the call; the args are read then
+
+        public static global::System.Collections.Generic.IEnumerable<TRow> QueryUnbuffered<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlCommand> create, global::Dapper.RowFactory<TRow> rowFactory)
+        {
+            global::Npgsql.NpgsqlCommand? command = null;
+            var close = false;
+            try
+            {
+                command = create(connection, transaction, commandTimeout, args);
+                close = OpenIfClosed(connection);
+                using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
+                foreach (var row in rowFactory.ReadUnbuffered(reader))
+                {
+                    yield return row;
+                }
+                while (reader.NextResult()) { }
+            }
+            finally
+            {
+                command?.Dispose();
+                if (close) connection.Close();
+            }
+        }
+
+        /// <param name="argsToken">The args' own token member, if any: used when the consumer passes none (as today).</param>
+        public static async global::System.Collections.Generic.IAsyncEnumerable<TRow> QueryUnbufferedAsync<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlCommand> create, global::Dapper.RowFactory<TRow> rowFactory,
+            global::System.Threading.CancellationToken argsToken, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (!cancellationToken.CanBeCanceled) cancellationToken = argsToken;
+            global::Npgsql.NpgsqlCommand? command = null;
+            var close = false;
+            try
+            {
+                command = create(connection, transaction, commandTimeout, args);
+                close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
+                using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+                await foreach (var row in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(rowFactory.ReadUnbufferedAsync(reader, cancellationToken), false))
+                {
+                    yield return row;
+                }
+                while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+            }
+            finally
+            {
+                command?.Dispose();
+                if (close) connection.Close();
+            }
+        }
+
+        // unbuffered (several statements): as today, the command is built, and the connection opened, on the
+        // first MoveNext rather than at the call; the args are read then
+
+        public static global::System.Collections.Generic.IEnumerable<TRow> QueryUnbuffered<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlBatch> create, global::Dapper.RowFactory<TRow> rowFactory)
+        {
+            global::Npgsql.NpgsqlBatch? command = null;
+            var close = false;
+            try
+            {
+                command = create(connection, transaction, commandTimeout, args);
+                close = OpenIfClosed(connection);
+                using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
+                foreach (var row in rowFactory.ReadUnbuffered(reader))
+                {
+                    yield return row;
+                }
+                while (reader.NextResult()) { }
+            }
+            finally
+            {
+                command?.Dispose();
+                if (close) connection.Close();
+            }
+        }
+
+        /// <param name="argsToken">The args' own token member, if any: used when the consumer passes none (as today).</param>
+        public static async global::System.Collections.Generic.IAsyncEnumerable<TRow> QueryUnbufferedAsync<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlBatch> create, global::Dapper.RowFactory<TRow> rowFactory,
+            global::System.Threading.CancellationToken argsToken, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (!cancellationToken.CanBeCanceled) cancellationToken = argsToken;
+            global::Npgsql.NpgsqlBatch? command = null;
+            var close = false;
+            try
+            {
+                command = create(connection, transaction, commandTimeout, args);
+                close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
+                using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+                await foreach (var row in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(rowFactory.ReadUnbufferedAsync(reader, cancellationToken), false))
+                {
+                    yield return row;
+                }
+                while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+            }
+            finally
+            {
+                command?.Dispose();
+                if (close) connection.Close();
+            }
+        }
     }
 }

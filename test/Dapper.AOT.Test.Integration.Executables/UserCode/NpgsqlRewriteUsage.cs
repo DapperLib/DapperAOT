@@ -65,6 +65,30 @@ public class NpgsqlRewriteUsage : IExecutable<NpgsqlRewriteResult>
             }
         }
 
-        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists, cancelled);
+        // unbuffered: nothing runs until enumerated, as today; then a batch, rows streamed
+        var lazy = connection.Query<int>(
+            $"insert into {NpgsqlRewriteRow.TableName} (id, name) values (@id, 'lazy'); select id from {NpgsqlRewriteRow.TableName} where id >= @id",
+            new { id = 6 }, buffered: false);
+        var before = connection.ExecuteScalar<int>($"select count(*) from {NpgsqlRewriteRow.TableName} where id = @id", new { id = 6 });
+        var streamed = string.Join(",", lazy);
+        var after = connection.ExecuteScalar<int>($"select count(*) from {NpgsqlRewriteRow.TableName} where id = @id", new { id = 6 });
+
+        var asyncIds = new System.Collections.Generic.List<int>();
+        var enumerator = ((System.Data.Common.DbConnection)connection).QueryUnbufferedAsync<int>(
+            $"select id from {NpgsqlRewriteRow.TableName} where id >= @min order by id", new { min = 4 }).GetAsyncEnumerator();
+        try
+        {
+            while (enumerator.MoveNextAsync().AsTask().GetAwaiter().GetResult()) asyncIds.Add(enumerator.Current);
+        }
+        finally
+        {
+            enumerator.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        bool buffered = false; // "either": decided at run time
+        var either = connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id <= @max order by id", new { max = 5 }, buffered: buffered);
+        var unbuffered = $"{before}|{streamed}|{after}|{string.Join(",", asyncIds)}|{string.Join(",", either)}|{either is System.Collections.Generic.List<int>}";
+
+        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists, cancelled, unbuffered);
     }
 }

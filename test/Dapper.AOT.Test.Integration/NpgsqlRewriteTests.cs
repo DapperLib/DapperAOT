@@ -58,6 +58,7 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         Assert.Contains("where id = any($1) order by id", GeneratedCode);
         Assert.Contains("where name <> all($1) order by id", GeneratedCode);
         var t = NpgsqlRewriteRow.TableName;
+        DbConnection.Execute($"delete from {t} where id > 5"); // the same rows the lists saw (later code adds more)
         string Ids(string sql) => string.Join(",", DbConnection.Query<int>(sql)); // vanilla, literal SQL
         var expanded = string.Join("|",
             Ids($"select id from {t} where id in (4, 99) order by id"),
@@ -71,6 +72,12 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
 
         Assert.Contains("GetNpgsqlCancellation(param)", GeneratedCode);
         Assert.Equal("cancelled", result.Cancelled);
+
+        Assert.Contains("NpgsqlHelpers.QueryUnbuffered(npgsql, ", GeneratedCode);
+        Assert.Contains("NpgsqlHelpers.QueryUnbufferedAsync(npgsql, ", GeneratedCode);
+        Assert.Contains("return buffered ? ", GeneratedCode);
+        // not run before enumeration; then the batch's rows; async; and "either", unbuffered
+        Assert.Equal("0|6|1|4,5,6|4,5|False", result.Unbuffered);
     }
 
     [Fact]

@@ -46,6 +46,17 @@ public static class Foo
         _ = connection.Execute("delete from customers where id = @id", new { id });
     }
 
+    static async Task Unbuffered(DbConnection connection, string name, bool buffered)
+    {
+        // unbuffered: the command is built, and the connection opened, on the first MoveNext
+        _ = connection.Query<int>("select id from customers where name = @name", new { name }, buffered: false);
+        await foreach (var id in connection.QueryUnbufferedAsync<int>("select id from customers where name = @name", new { name })) { }
+        _ = connection.Query<int>("update a set x = 1 where name = @name; select id from a where name = @name", new { name }, buffered: false);
+
+        // "either": the caller's buffered argument decides, as today
+        _ = connection.Query<int>("select id from customers where name = @name", new { name }, buffered: buffered);
+    }
+
     static void Lists(DbConnection connection, int[] ids, System.Collections.Generic.List<string> names)
     {
         // a list is one array parameter, as Dapper binds it on Npgsql; "in @x" (invalid as
@@ -89,9 +100,6 @@ public static class Foo
 
         // E'' is misparsed by Npgsql (npgsql#6788): do not rewrite around it
         _ = connection.Query<string>("select E'it''s' || @name", new { name });
-
-        // unbuffered: later
-        _ = connection.Query<int>("select id from customers where name = @name", new { name }, buffered: false);
 
         // stored procedure
         _ = connection.Execute("some_proc", new { id }, commandType: CommandType.StoredProcedure);

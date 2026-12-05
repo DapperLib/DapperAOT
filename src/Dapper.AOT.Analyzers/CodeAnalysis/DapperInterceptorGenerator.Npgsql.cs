@@ -85,9 +85,9 @@ public sealed partial class DapperInterceptorGenerator
         if (flags.HasAny(OperationFlags.Execute)) return true;
         if (flags.HasAny(OperationFlags.Query))
         {
-            // buffered lists and single rows; unbuffered (and "could be either") wait
-            return flags.HasAny(OperationFlags.SingleRow)
-                || (flags & (OperationFlags.Buffered | OperationFlags.Unbuffered)) == OperationFlags.Buffered;
+            // single rows, and lists: buffered, unbuffered, or "either" (a non-constant buffered
+            // argument, flagged as neither)
+            return true;
         }
         return false;
     }
@@ -282,9 +282,32 @@ public sealed partial class DapperInterceptorGenerator
         }
         sb.Append(")").Indent().NewLine();
 
-        bool isAsync = flags.HasAny(OperationFlags.Async);
-        bool wrapEnumerable = flags.HasAll(OperationFlags.Async | OperationFlags.Query | OperationFlags.Buffered);
+        bool isQueryList = flags.HasAny(OperationFlags.Query) && !flags.HasAny(OperationFlags.SingleRow);
+        bool buffered = flags.HasAny(OperationFlags.Buffered), unbuffered = flags.HasAny(OperationFlags.Unbuffered);
         sb.Append("return ");
+        if (isQueryList && !buffered && !unbuffered)
+        {
+            // "either" (flagged as neither): decided by the caller's buffered argument, as today's Command<T>.Query
+            sb.Append("buffered ? ");
+            WriteNpgsqlCall(sb, method, resultPlan, flags, parameterType, methodParameters, readers, factoryIndex, additionalCommandState, unbuffered: false);
+            sb.Append(" : ");
+            WriteNpgsqlCall(sb, method, resultPlan, flags, parameterType, methodParameters, readers, factoryIndex, additionalCommandState, unbuffered: true);
+        }
+        else
+        {
+            WriteNpgsqlCall(sb, method, resultPlan, flags, parameterType, methodParameters, readers, factoryIndex, additionalCommandState,
+                unbuffered: isQueryList && unbuffered);
+        }
+        sb.Append(";").Outdent().NewLine();
+    }
+
+    /// <summary>The helper call that runs the command, as an expression.</summary>
+    private static void WriteNpgsqlCall(CodeWriter sb, InterceptedMethod method, RowPlan? resultPlan, OperationFlags flags,
+        ParamPlan parameterType, in EquatableArray<MethodParam> methodParameters, in RowReaderState readers,
+        int factoryIndex, AdditionalCommandState? additionalCommandState, bool unbuffered)
+    {
+        bool isAsync = flags.HasAny(OperationFlags.Async);
+        bool wrapEnumerable = !unbuffered && flags.HasAll(OperationFlags.Async | OperationFlags.Query | OperationFlags.Buffered);
         if (wrapEnumerable) sb.Append("global::Dapper.DapperAotExtensions.AsEnumerableAsync(");
         sb.Append("global::Dapper.Aot.Generated.NpgsqlHelpers.");
 
@@ -296,7 +319,7 @@ public sealed partial class DapperInterceptorGenerator
                 OperationFlags.SingleRow | OperationFlags.AtLeastOne => "First",
                 OperationFlags.SingleRow | OperationFlags.AtMostOne => "SingleOrDefault",
                 OperationFlags.SingleRow | OperationFlags.AtLeastOne | OperationFlags.AtMostOne => "Single",
-                _ => "Buffered",
+                _ => unbuffered ? "Unbuffered" : "Buffered",
             });
         }
         else
@@ -310,10 +333,19 @@ public sealed partial class DapperInterceptorGenerator
         }
 
         var args = parameterType.IsAnonymous ? "param" : "(" + parameterType.TypeName + ")param!";
-        sb.Append("(CommandFactory").Append(factoryIndex).Append(".CreateNpgsql(npgsql, ")
-            .Append(hasTransaction ? "transaction" : "null").Append(", ")
-            .Append(HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null").Append(", ")
-            .Append(args).Append(")");
+        var transaction = HasParam(methodParameters, "transaction") ? "transaction" : "null";
+        var timeout = HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null";
+        if (unbuffered)
+        {
+            // the helper builds the command on the first MoveNext, as today
+            sb.Append("(npgsql, ").Append(transaction).Append(", ").Append(timeout).Append(", ").Append(args)
+                .Append(", CommandFactory").Append(factoryIndex).Append(".CreateNpgsql");
+        }
+        else
+        {
+            sb.Append("(CommandFactory").Append(factoryIndex).Append(".CreateNpgsql(npgsql, ")
+                .Append(transaction).Append(", ").Append(timeout).Append(", ").Append(args).Append(")");
+        }
 
         if (flags.HasAny(OperationFlags.Query))
         {
@@ -334,7 +366,7 @@ public sealed partial class DapperInterceptorGenerator
                 sb.Append(explicitToken ? "cancellationToken" : "default");
             }
         }
-        if (flags.HasAny(OperationFlags.Query) && !flags.HasAny(OperationFlags.SingleRow) && additionalCommandState is { HasRowCountHint: true })
+        if (!unbuffered && flags.HasAny(OperationFlags.Query) && !flags.HasAny(OperationFlags.SingleRow) && additionalCommandState is { HasRowCountHint: true })
         {
             if (additionalCommandState.RowCountHintMemberName is null)
             {
@@ -352,7 +384,6 @@ public sealed partial class DapperInterceptorGenerator
         {
             sb.Append("!"); // as today's call: Dapper's own NRT oddities
         }
-        sb.Append(";").Outdent().NewLine();
     }
 }
 

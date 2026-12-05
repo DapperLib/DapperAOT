@@ -410,8 +410,17 @@ static `GetNpgsqlCancellation(args)` (today's `GetCancellationToken`, without an
 the async arm passes it; an explicit token that can cancel would win, as in today's
 `Command<T>`. Checked end to end: a `pg_sleep(10)` is cancelled at 200 ms.
 
+**Unbuffered queries.** `Query(buffered: false)`, `QueryUnbufferedAsync`, and "either" (a
+non-constant `buffered`, flagged as neither, emitted as `buffered ? <buffered> : <unbuffered>`, as
+`Command<T>.Query` decides). The helpers are iterators that take the args and
+`CreateNpgsql` as a static method group (cached delegate), so the command is built and the
+connection opened on the first `MoveNext`, as today, not at the call. Async: a consumer's
+`WithCancellation` token wins, else the args' own token member, as `Command<T>`. The read loop is
+runtime `RowFactory<T>.ReadUnbuffered[Async]`. Checked end to end: an unbuffered
+`insert ...; select` has not run before enumeration and has after.
+
 **Next:**
-- `[RowCount]` members; unbuffered queries; multi-exec as one batch;
+- `[RowCount]` members; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
 - **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how
