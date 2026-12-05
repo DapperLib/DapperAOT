@@ -138,14 +138,57 @@ agnostic arm, and a release cycle as opt-in. The spelling (a `[module: ...]` att
 property, or both) follows the declarative-config position in
 [typehandler-registration.md](typehandler-registration.md) ❓.
 
-To verify, not assume:
+**Verified (2026-12-05), batch against today's multi-statement command.** The comparison was a
+named multi-statement `NpgsqlCommand` (today's path) against an `NpgsqlBatch` with one
+positional command per statement. It ran on Npgsql 6.0.13, 8.0.9 and 10.0.2 against
+PostgreSQL 17.11. Everything Dapper observes is identical:
 
-- `RecordsAffected` totals for `Execute`, compared with today's multi-statement behaviour;
-- result-set order for `Query` (first result set), and later `QueryMultiple`, which maps
-  naturally onto batch commands;
-- multi-exec (`Execute(sql, list)`), where each element contributes K batch commands;
-- `PostgresException.BatchCommand` now being populated: an observable improvement, worth
-  documenting.
+- `ExecuteNonQuery` gives the same total. A `SELECT` contributes nothing, and the batch also
+  exposes per-command `RecordsAffected` (`[2,1,-1,1]`).
+- The reader gives the same result sets in the same order, skipping statements that return no
+  rows, with the same `RecordsAffected` total.
+- A failure mid-way with no explicit transaction rolls back the earlier statements in both
+  cases: both run as one implicit transaction.
+- `ExecuteScalar` reads the first row of the first result set in both.
+- The one difference is an improvement. On 6.x and 8.x, `PostgresException.BatchCommand`
+  names the failing statement on the batch and is empty on the command. On 10.0.2 it is null
+  for both.
+
+Still open: multi-exec (`Execute(sql, list)`), where each element contributes K batch commands,
+and `QueryMultiple`.
+
+**Direction (2026-12-05): emit the Npgsql arm; don't bend the factory.** The AOT runtime's
+command-shaping layer is an implementation detail and may be over-abstracted for this:
+`CommandFactory<T>`, `Command<T>`, `UnifiedCommand` and thread-static reuse. Removing
+boilerplate in favour of generated code is acceptable. The phase-1 slice already shows the
+cost of fitting in: `[CacheCommand]` declines because reuse resets `CommandText`, and the
+parameter shape is chosen inside `AddParameters` by a runtime test. So the Npgsql path should
+become an emitted arm at the top of the interceptor:
+`if (cnn is NpgsqlConnection npgsql) { ... } else { <today's call, unchanged> }`.
+
+- **Inside the arm:**
+  - build an `NpgsqlCommand` (one statement) or an `NpgsqlBatch` (several) directly;
+  - add typed `NpgsqlParameter<T>` with no names and no boxing;
+  - set transaction and timeout;
+  - open-if-closed, execute, and read.
+- **Testing the connection is fine here.** We create the command ourselves from it, and a
+  wrapped connection is not an `NpgsqlConnection`, so it takes the unchanged arm. That is the
+  intent of design rule 4.
+- **Reuse only what earns it:**
+  - the generated `RowFactory<T>` (column tokenizing and binding: the valuable part);
+  - type-handler and `DbString` helpers;
+  - a small open/close helper, by extracting the logic in `SyncCommandState` /
+    `AsyncCommandState`, which today take a `DbCommand`.
+
+  Leave `Command<T>`, `CommandFactory<T>` and `UnifiedCommand` out of the arm.
+- **Consequences:**
+  - the phase-1 factory slice (#244) becomes a stepping stone. Its rewriter, bound names,
+    toggle, goldens and integration harness carry over; the factory `GetCommand` override and
+    the `positional ? "" : name` naming are then replaced by the arm;
+  - lifting `[CacheCommand]` in factory form is no longer worth doing;
+  - numbering can go back to first appearance per statement, because the arm owns parameter
+    order.
+- **The toggle is unchanged:** the arm is the opt-in emitted-bodies path described above.
 
 **Phase 3: "no runtime rewriting needed" as a checkable property.**
 
@@ -289,12 +332,10 @@ rewrite wired into the generator, opt-in.
     PostgreSQL 15 (Testcontainers). Parameter order differs from SQL order, and an `@id` inside
     a literal survives.
 
-**Next in phase 1:**
-- lift the cheap declines: `[CacheCommand]` (re-apply the swap on reuse) and `IncludeLocation`
-  (rewrite after the prefix);
-- enumerable members as one array parameter on the Npgsql arm;
-- the analyzer diagnostics from the same tokens;
-- the SQLite probe.
+**Next:** per the direction under phase 2, the emitted Npgsql arm (single statement first, then
+`NpgsqlBatch` for several), which supersedes lifting the factory slice's declines. Then
+enumerable members as one array parameter in the arm, the analyzer diagnostics from the same
+tokens, and the SQLite probe.
 
 ## Stretch goal: query shape from the tokenizer
 
