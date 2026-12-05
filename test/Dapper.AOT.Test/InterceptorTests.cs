@@ -48,12 +48,13 @@ public class InterceptorTests : GeneratorTestBase
 
     /// <summary>
     /// Leading <c>// option: key=value</c> lines stand in for build properties / .globalconfig,
-    /// for inputs that test opt-in behaviour.
+    /// for inputs that test opt-in behaviour. The trailing optional CR is because multiline "$"
+    /// matches only before a bare LF, and a checkout may have CRLF line endings.
     /// </summary>
     private static Dictionary<string, string>? ReadGlobalOptions(string sourceText)
     {
         Dictionary<string, string>? options = null;
-        foreach (Match match in Regex.Matches(sourceText, @"^// option: ([^=\r\n]+)=([^\r\n]*)$", RegexOptions.Multiline))
+        foreach (Match match in Regex.Matches(sourceText, @"^// option: ([^=\r\n]+)=([^\r\n]*)\r?$", RegexOptions.Multiline))
         {
             (options ??= new())[match.Groups[1].Value.Trim()] = match.Groups[2].Value.Trim();
         }

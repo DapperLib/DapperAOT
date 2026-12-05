@@ -15,10 +15,9 @@ public static class Foo
         _ = await connection.QueryAsync<Customer>("select * from customers where name = @name and id = @id", new { id, name });
 
         // a repeated placeholder reuses its number; literals, comments, casts and dollar quotes are left alone
-        _ = connection.Execute("""
-            update customers set name = @name -- @id in a comment
-            where (id = :id::int or @id is null) and note <> '@name' and tag <> $$@id$$
-            """, new { id, name }, transaction, commandTimeout: 30);
+        // (an explicit \n, not a raw string: the golden must not depend on the checkout's line endings)
+        _ = connection.Execute("update customers set name = @name -- @id in a comment\nwhere (id = :id::int or @id is null) and note <> '@name' and tag <> $$@id$$",
+            new { id, name }, transaction, commandTimeout: 30);
 
         // the single-row and scalar shapes
         _ = connection.QueryFirst<Customer>("select * from customers where id = @id", new { id });
