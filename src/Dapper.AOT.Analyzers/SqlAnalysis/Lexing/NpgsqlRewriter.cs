@@ -1,0 +1,188 @@
+using Dapper.CodeAnalysis.Model;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Dapper.SqlAnalysis.Lexing;
+
+/// <summary>One statement of a rewritten command, in PostgreSQL's native placeholder form.</summary>
+internal readonly struct RewrittenStatement : IEquatable<RewrittenStatement>
+{
+    public RewrittenStatement(string text, EquatableArray<int> parameters)
+    {
+        Text = text;
+        Parameters = parameters;
+    }
+
+    /// <summary>The statement text, with <c>$1..$n</c> in place of named placeholders.</summary>
+    public string Text { get; }
+
+    /// <summary>
+    /// For each <c>$k</c> (k = index + 1), the index into the bound names that supplies it.
+    /// A name used several times in one statement appears once.
+    /// </summary>
+    public EquatableArray<int> Parameters { get; }
+
+    public bool Equals(RewrittenStatement other) => Text == other.Text && Parameters.Equals(other.Parameters);
+    public override bool Equals(object? obj) => obj is RewrittenStatement other && Equals(other);
+    public override int GetHashCode() => Text.GetHashCode();
+    public override string ToString() => Text;
+}
+
+internal enum NpgsqlRewriteDecline
+{
+    None,
+    /// <summary>A string, identifier or comment runs off the end of the text.</summary>
+    Unterminated,
+    /// <summary>A <c>)</c> without a <c>(</c>; Npgsql then stops splitting on semicolons.</summary>
+    UnbalancedParentheses,
+    /// <summary>Native <c>$1</c> placeholders alongside named ones that would be rewritten.</summary>
+    MixedPlaceholders,
+    /// <summary>Two bound names that differ only by case; Npgsql's lookup has a legacy mode for that.</summary>
+    AmbiguousNames,
+    /// <summary>
+    /// A string containing a backslash whose escape-ness depends on a lexical corner, or on
+    /// <c>standard_conforming_strings</c> being off.
+    /// </summary>
+    BackslashInString,
+    /// <summary>An empty statement, e.g. <c>;;</c>.</summary>
+    EmptyStatement,
+}
+
+/// <summary>
+/// Rewrites SQL with named placeholders into what Npgsql's own parser would send: <c>@x</c> and
+/// <c>:x</c> become <c>$n</c>, and semicolon-separated statements are split. See
+/// notes/postgresql.md; the contract is <b>equivalence with Npgsql</b>, which the differential
+/// tests check against Npgsql's parser directly, and anything uncertain declines.
+/// </summary>
+/// <remarks>
+/// The bound names are the members Dapper decided to add as parameters. As in Npgsql, a
+/// placeholder that names none of them is left as written: it may not be a placeholder at all
+/// (<c>a[1:2]</c>, for example).
+/// </remarks>
+internal static class NpgsqlRewriter
+{
+    public static bool TryRewrite(string sql, IReadOnlyList<string> boundNames,
+        out EquatableArray<RewrittenStatement> statements, out NpgsqlRewriteDecline decline)
+    {
+        statements = default;
+        if (sql is null) throw new ArgumentNullException(nameof(sql));
+        if (boundNames is null) throw new ArgumentNullException(nameof(boundNames));
+
+        var lookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < boundNames.Count; i++)
+        {
+            var name = TrimPrefix(boundNames[i]);
+            if (lookup.ContainsKey(name))
+            {
+                decline = NpgsqlRewriteDecline.AmbiguousNames;
+                return false;
+            }
+            lookup.Add(name, i);
+        }
+
+        var tokens = SqlTokenizer.Tokenize(sql, SqlDialect.PostgreSql);
+        var result = new List<RewrittenStatement>();
+        var text = new StringBuilder();
+        var order = new List<int>();
+        var indexInStatement = new Dictionary<int, int>(); // bound index -> $k
+        int depth = 0;
+        bool haveNative = false, haveNamed = false;
+        int statementStart = 0; // index of the first token of the current statement
+
+        for (int t = 0; t < tokens.Length; t++)
+        {
+            var token = tokens[t];
+            if (token.Unterminated)
+            {
+                decline = NpgsqlRewriteDecline.Unterminated;
+                return false;
+            }
+            switch (token.Kind)
+            {
+                case SqlTokenKind.OpenParen:
+                    depth++;
+                    break;
+                case SqlTokenKind.CloseParen:
+                    if (--depth < 0)
+                    {
+                        decline = NpgsqlRewriteDecline.UnbalancedParentheses;
+                        return false;
+                    }
+                    break;
+                case SqlTokenKind.PositionalParameter:
+                    haveNative = true;
+                    break;
+                case SqlTokenKind.String or SqlTokenKind.EscapeString when HasFragileBackslash(sql, token):
+                    decline = NpgsqlRewriteDecline.BackslashInString;
+                    return false;
+                case SqlTokenKind.NamedParameter when lookup.TryGetValue(token.GetParameterName(sql), out var bound):
+                    haveNamed = true;
+                    if (!indexInStatement.TryGetValue(bound, out var k))
+                    {
+                        order.Add(bound);
+                        k = indexInStatement[bound] = order.Count;
+                    }
+                    text.Append('$').Append(k);
+                    continue; // replaced; do not copy the original text
+                case SqlTokenKind.Semicolon when depth == 0:
+                    if (t == statementStart)
+                    {
+                        decline = NpgsqlRewriteDecline.EmptyStatement;
+                        return false;
+                    }
+                    result.Add(new RewrittenStatement(text.ToString(), new EquatableArray<int>(order.ToArray())));
+                    text.Clear();
+                    order.Clear();
+                    indexInStatement.Clear();
+                    // Npgsql skips whitespace (only) after a separator; what follows, if anything,
+                    // starts the next statement - even if it is only a comment
+                    t++;
+                    if (t < tokens.Length && tokens[t].Kind == SqlTokenKind.Whitespace) t++;
+                    statementStart = t;
+                    t--; // the loop increments
+                    continue;
+            }
+            text.Append(sql, token.Start, token.Length);
+        }
+        if (statementStart < tokens.Length)
+        {
+            result.Add(new RewrittenStatement(text.ToString(), new EquatableArray<int>(order.ToArray())));
+        }
+        if (haveNative && haveNamed)
+        {
+            decline = NpgsqlRewriteDecline.MixedPlaceholders;
+            return false;
+        }
+
+        statements = new EquatableArray<RewrittenStatement>(result.ToArray());
+        decline = NpgsqlRewriteDecline.None;
+        return true;
+    }
+
+    private static string TrimPrefix(string name)
+        => name.Length > 0 && (name[0] == '@' || name[0] == ':') ? name.Substring(1) : name;
+
+    /// <summary>
+    /// A backslash only matters in an escape string. Two things decide that, and we can only
+    /// be sure of one:
+    /// <list type="bullet">
+    /// <item>a <b>plain</b> <c>'...'</c> string is an escape string when the server runs with
+    /// <c>standard_conforming_strings=off</c>, which Npgsql learns at runtime and we cannot
+    /// see at build time - so a plain string containing a backslash always declines;</item>
+    /// <item>an <c>E'...'</c> string is an escape string whatever the setting, so it is safe
+    /// provided we and Npgsql agree it <i>is</i> one: a standalone <c>E'</c> after whitespace
+    /// or punctuation, or the tokenizer's Npgsql continuation rule. Other spellings decline.</item>
+    /// </list>
+    /// </summary>
+    private static bool HasFragileBackslash(string sql, SqlToken token)
+    {
+        if (sql.IndexOf('\\', token.Start, token.Length) < 0) return false;
+        if (token.Kind == SqlTokenKind.String) return true;
+
+        char prev = token.Start > 0 ? sql[token.Start - 1] : '\0';
+        if ((prev | 0x20) != 'e') return false; // a continuation, found by the tokenizer's Npgsql rule
+        char before = token.Start > 1 ? sql[token.Start - 2] : '\0';
+        return !(before == '\0' || char.IsWhiteSpace(before) || "(),=<>+-*/|;".IndexOf(before) >= 0);
+    }
+}
