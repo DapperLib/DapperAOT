@@ -199,6 +199,46 @@ Two consequences, in order:
    Whether this lands as default or opt-in follows from how vanilla treats it. Vanilla never
    produces working SQL here, so default-on is defensible ❓ (decide when phase 4 is reached).
 
+## Progress
+
+**Phase 1, first slice (branch `pgsql/tokenizer`, draft):** the tokenizer and the rewrite as a
+pure function, not yet wired into the generator.
+
+- `SqlAnalysis/Lexing/SqlTokenizer.cs`: one lexer, with `SqlDialect` switching the differences.
+  `PostgreSql` (as Npgsql sees it), `SQLite` and `General` exist; only PostgreSQL has a consumer.
+- `SqlAnalysis/Lexing/NpgsqlRewriter.cs`: SQL plus Dapper's bound names gives either statements
+  with `$n` text and the bound index behind each `$k`, or a decline reason.
+- `NpgsqlRewriterTests`: hand-written cases, each also checked against Npgsql's own
+  `SqlQueryParser` by reflection, plus a seeded fuzz corpus of 50k inputs per run. Set
+  `DAPPERAOT_FUZZ=iterations[,seed]` for a local soak. Clean against Npgsql 10.0.2 (net8/net10)
+  and 8.0.9 (net48); 4M inputs over seeds 1-4 at the time of writing, about 45% compared and the
+  rest declined (mostly random fragments leaving quotes open).
+
+**Npgsql quirks found by the fuzzer, and now mirrored.** These are why "match Npgsql" and "lex
+PostgreSQL correctly" are different targets:
+
+- **after a top-level `;`, the next statement's first character counts as its own previous
+  character.** So `;@x` is not rewritten, `;e'...'` is not an escape string, and `;$$` is not a
+  dollar quote. This comes from Npgsql's `SemiColon` state leaving `ch` on that character;
+- **straight after a quoted run (`'...'`, `"..."`, `$tag$...$tag$`, `E'...'`) there is no
+  previous character.** So `$q$...$q$$t$` opens a second dollar quote, where the raw previous
+  character (`$`) would say it cannot;
+- placeholder names are any run of letters, digits, `_` and `.` (so `@1` and `@a.b` are names),
+  and **a placeholder naming no parameter is left as written**. That is what makes `a[1:2]` safe;
+- `E'it''s'` is an escape string `E'it'` followed by a *plain* string `'s'`, not one string
+  with a doubled quote;
+- an `E'...'` string continues into a following `'...'` reached across a newline (and `--`
+  comments), and the continuation is escaped too.
+
+**Declines at present:** unterminated runs; an unbalanced `)`; native `$1` mixed with rewritten
+names; bound names differing only by case; empty statements (`;;`); a plain `'...'` string
+containing a backslash (it depends on `standard_conforming_strings`, which only the server
+knows); and an `E'...'` string with a backslash in any but the clear spellings.
+
+**Next in phase 1:** wire the rewrite into the generator. That means a `SqlPlan` on the success
+state, a guarded `GetCommand`, and positional `AddParameters`, with enumerable members as one
+array parameter. Then the analyzer diagnostics from the same tokens, and the SQLite probe.
+
 ## Stretch goal: query shape from the tokenizer
 
 Beyond rewriting, the tokenizer step could also report **core query-shape features**, enough to
