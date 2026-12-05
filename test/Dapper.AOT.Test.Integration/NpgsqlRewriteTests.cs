@@ -52,5 +52,31 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         Assert.Equal(2, result.AsyncCount);
         Assert.Contains("new global::Npgsql.NpgsqlParameter<long>()", GeneratedCode);
         Assert.Equal("9000000001|t|12.34|0.5|01234567-89ab-cdef-0123-456789abcdef|01:30:00|t|9000000000", result.Typed);
+
+        // lists: the same rows as the expanded SQL vanilla Dapper sends where it expands
+        // (a wrapped connection), including the empty-list forms and null semantics
+        Assert.Contains("where id = any($1) order by id", GeneratedCode);
+        Assert.Contains("where name <> all($1) order by id", GeneratedCode);
+        var t = NpgsqlRewriteRow.TableName;
+        string Ids(string sql) => string.Join(",", DbConnection.Query<int>(sql)); // vanilla, literal SQL
+        var expanded = string.Join("|",
+            Ids($"select id from {t} where id in (4, 99) order by id"),
+            Ids($"select id from {t} where id in (select 1 where 1 = 0) order by id"),
+            Ids($"select id from {t} where id not in (select 1 where 1 = 0) order by id"),
+            Ids($"select id from {t} where name in ('fourth', null) order by id"),
+            Ids($"select id from {t} where name not in ('fourth', null) order by id"),
+            Ids($"select id from {t} where id = any(array[5]) order by id"));
+        Assert.Equal("4||4,5|4||5", expanded); // and pin what that is
+        Assert.Equal(expanded, result.Lists);
+    }
+
+    [Fact]
+    public void VanillaInListIsInvalidOnNpgsql()
+    {
+        // what the rewrite fixes: on a plain NpgsqlConnection, vanilla Dapper binds the list as
+        // one array and leaves the SQL alone, so "in @ids" reaches the server as "in $1"
+        var ex = Assert.ThrowsAny<Npgsql.PostgresException>(() =>
+            DbConnection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id in @ids", new { ids = new[] { 4 } }));
+        Assert.Equal("42601", ex.SqlState); // syntax_error
     }
 }

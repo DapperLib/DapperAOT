@@ -73,6 +73,32 @@ public class NpgsqlRewriterTests(ITestOutputHelper log)
         Assert.Equal(expected, decline.ToString());
     }
 
+    [Theory]
+    [InlineData("select * from t where id in @ids", "select * from t where id = any($1)")]
+    [InlineData("select * from t where id IN @ids and x = @a", "select * from t where id = any($1) and x = $2")]
+    [InlineData("select * from t where id not in @ids", "select * from t where id <> all($1)")]
+    [InlineData("select * from t where id NOT /* c */ IN -- c\n @ids", "select * from t where id <> all($1)")]
+    [InlineData("select * from t where a in @ids or b not in @ids", "select * from t where a = any($1) or b <> all($1)")]
+    [InlineData("select * from t where id = any(@ids)", "select * from t where id = any($1)")] // already array-shaped: as Dapper binds it
+    [InlineData("select @ids", "select $1")]
+    [InlineData("select * from t where id in (@ids)", "select * from t where id in ($1)")] // not Dapper's list form: left alone
+    [InlineData("select * from t where x = @a and id in @a", "select * from t where x = $1 and id in $1")] // not a list member
+    [InlineData("select 1 where 1 in @ids; select 2 where 2 not in @ids", "select 1 where 1 = any($1)|select 2 where 2 <> all($1)")]
+    public void RewritesListPlaceholders(string sql, string expected)
+    {
+        // "ids" is a list member; "a" is not
+        Assert.True(NpgsqlRewriter.TryRewrite(sql, ["ids", "a"], [true, false], out var statements, out var decline), decline.ToString());
+        Assert.Equal(expected, string.Join("|", statements.Select(s => s.Text)));
+    }
+
+    [Fact]
+    public void DeclinesListSuffix()
+    {
+        // Dapper's "in @ids unknown" hint has no array equivalent here
+        Assert.False(NpgsqlRewriter.TryRewrite("select * from t where id in @ids unknown", ["ids"], [true], out _, out var decline));
+        Assert.Equal(NpgsqlRewriteDecline.UnsupportedListSyntax, decline);
+    }
+
     [Fact]
     public void DeclinesNamesDifferingOnlyByCase()
     {

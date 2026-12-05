@@ -42,6 +42,14 @@ public static class Foo
         _ = connection.Execute("delete from customers where id = @id", new { id });
     }
 
+    static void Lists(DbConnection connection, int[] ids, System.Collections.Generic.List<string> names)
+    {
+        // a list is one array parameter, as Dapper binds it on Npgsql; "in @x" (invalid as
+        // "in $1") becomes "= any($1)", and "not in @x" becomes "<> all($1)"
+        _ = connection.Query<int>("select id from customers where id in @ids and name not in @names", new { ids, names });
+        _ = connection.Query<int>("select id from customers where id = any(@ids)", new { ids });
+    }
+
     static void Typed(DbConnection connection, Row row)
     {
         // values Npgsql writes natively go as NpgsqlParameter<T>, unboxed; nullables, enums and
@@ -69,8 +77,8 @@ public static class Foo
 
     static void Declined(DbConnection connection, int id, int[] ids, string name)
     {
-        // a list parameter (in @ids): arrays come later
-        _ = connection.Query<int>("select id from customers where id in @ids", new { ids });
+        // Dapper's "unknown" list hint
+        _ = connection.Query<int>("select id from customers where id in @ids unknown", new { ids });
 
         // already native: left as written
         _ = connection.Query<int>("select $1", new { id });

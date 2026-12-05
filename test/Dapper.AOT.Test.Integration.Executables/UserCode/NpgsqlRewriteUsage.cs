@@ -39,6 +39,16 @@ public class NpgsqlRewriteUsage : IExecutable<NpgsqlRewriteResult>
             "select concat_ws('|', @big::bigint + 1, @flag, @amount, @ratio, @key, @span, @maybe is null, @big)",
             new { big = 9_000_000_000L, flag = true, amount = 12.34m, ratio = 0.5d, key = new System.Guid("01234567-89ab-cdef-0123-456789abcdef"), span = System.TimeSpan.FromMinutes(90), maybe = (int?)null });
 
-        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed);
+        // lists: one array parameter; "in @x" as "= any($n)", "not in @x" as "<> all($n)"
+        string Ids(System.Collections.Generic.IEnumerable<int> ids) => string.Join(",", ids);
+        var lists = string.Join("|",
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id in @ids order by id", new { ids = new[] { 4, 99 } })),
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id in @ids order by id", new { ids = new int[0] })),
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id not in @ids order by id", new { ids = new int[0] })),
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where name in @names order by id", new { names = new System.Collections.Generic.List<string?> { "fourth", null } })),
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where name not in @names order by id", new { names = new System.Collections.Generic.List<string?> { "fourth", null } })),
+            Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id = any(@ids) order by id", new { ids = new[] { 5 } })));
+
+        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists);
     }
 }

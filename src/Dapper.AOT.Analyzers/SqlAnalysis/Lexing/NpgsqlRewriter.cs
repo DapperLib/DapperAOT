@@ -63,6 +63,11 @@ internal enum NpgsqlRewriteDecline
     /// </list>
     /// </summary>
     NpgsqlMisparse,
+    /// <summary>
+    /// A list placeholder in a form the <c>in @ids</c> rewrite does not handle: Dapper's
+    /// <c>in @ids unknown</c> suffix.
+    /// </summary>
+    UnsupportedListSyntax,
 }
 
 /// <summary>
@@ -75,10 +80,22 @@ internal enum NpgsqlRewriteDecline
 /// The bound names are the members Dapper decided to add as parameters. As in Npgsql, a
 /// placeholder that names none of them is left as written: it may not be a placeholder at all
 /// (<c>a[1:2]</c>, for example).
+/// <para>
+/// List members (<paramref name="expandable"/>) bind as one array parameter, as Dapper does on
+/// Npgsql. Since <c>in $1</c> is not valid SQL, a list placeholder directly after <c>in</c>
+/// becomes <c>= any($n)</c>, and after <c>not in</c>, <c>&lt;&gt; all($n)</c>; this is the one place
+/// the rewrite departs from Npgsql's own, where Npgsql's would fail. Elsewhere (<c>= any(@ids)</c>)
+/// a list placeholder is an ordinary <c>$n</c>.
+/// </para>
 /// </remarks>
 internal static class NpgsqlRewriter
 {
     public static bool TryRewrite(string sql, IReadOnlyList<string> boundNames,
+        out EquatableArray<RewrittenStatement> statements, out NpgsqlRewriteDecline decline)
+        => TryRewrite(sql, boundNames, null, out statements, out decline);
+
+    /// <param name="expandable">Per bound name, whether it is a list member; <c>null</c> for none.</param>
+    public static bool TryRewrite(string sql, IReadOnlyList<string> boundNames, IReadOnlyList<bool>? expandable,
         out EquatableArray<RewrittenStatement> statements, out NpgsqlRewriteDecline decline)
     {
         statements = default;
@@ -105,10 +122,12 @@ internal static class NpgsqlRewriter
         int depth = 0;
         bool haveNative = false, haveNamed = false;
         int statementStart = 0; // index of the first token of the current statement
+        var outputAt = new int[tokens.Length]; // where each token's output starts in text
 
         for (int t = 0; t < tokens.Length; t++)
         {
             var token = tokens[t];
+            outputAt[t] = text.Length;
             if (token.Unterminated)
             {
                 decline = NpgsqlRewriteDecline.Unterminated;
@@ -141,6 +160,18 @@ internal static class NpgsqlRewriter
                     {
                         order.Add(bound);
                         k = indexInStatement[bound] = order.Count;
+                    }
+                    if (expandable is not null && expandable[bound] && IsAfterIn(sql, tokens, t, statementStart, out var from, out var negated))
+                    {
+                        if (NextSignificant(tokens, t) is int next && tokens[next].Kind == SqlTokenKind.Word
+                            && string.Equals(sql.Substring(tokens[next].Start, tokens[next].Length), "unknown", StringComparison.OrdinalIgnoreCase))
+                        {
+                            decline = NpgsqlRewriteDecline.UnsupportedListSyntax;
+                            return false;
+                        }
+                        text.Length = outputAt[from]; // drop "in" / "not in", and anything between
+                        text.Append(negated ? "<> all($" : "= any($").Append(k).Append(')');
+                        continue;
                     }
                     text.Append('$').Append(k);
                     continue; // replaced; do not copy the original text
@@ -183,6 +214,46 @@ internal static class NpgsqlRewriter
         decline = NpgsqlRewriteDecline.None;
         return true;
     }
+
+    /// <summary>Whether token <paramref name="t"/> directly follows <c>in</c> or <c>not in</c>, comments aside.</summary>
+    private static bool IsAfterIn(string sql, System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t, int statementStart, out int from, out bool negated)
+    {
+        negated = false;
+        from = PreviousSignificant(tokens, t, statementStart);
+        if (from < 0 || !IsWord(sql, tokens[from], "in")) return false;
+        var before = PreviousSignificant(tokens, from, statementStart);
+        if (before >= 0 && IsWord(sql, tokens[before], "not"))
+        {
+            negated = true;
+            from = before;
+        }
+        return true;
+
+        static bool IsWord(string sql, SqlToken token, string word)
+            => token.Kind == SqlTokenKind.Word && token.Length == word.Length
+            && string.Compare(sql, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
+    }
+
+    private static int PreviousSignificant(System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t, int statementStart)
+    {
+        while (--t >= statementStart)
+        {
+            if (!IsTrivia(tokens[t].Kind)) return t;
+        }
+        return -1;
+    }
+
+    private static int? NextSignificant(System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t)
+    {
+        while (++t < tokens.Length)
+        {
+            if (!IsTrivia(tokens[t].Kind)) return t;
+        }
+        return null;
+    }
+
+    private static bool IsTrivia(SqlTokenKind kind)
+        => kind is SqlTokenKind.Whitespace or SqlTokenKind.LineComment or SqlTokenKind.BlockComment;
 
     private static bool StartsLikeNpgsqlMisreads(string sql, int index)
     {

@@ -66,8 +66,13 @@ public sealed partial class DapperInterceptorGenerator
         if (members is null || members.Count == 0) return null;
 
         var names = new string[members.Count];
-        for (int i = 0; i < names.Length; i++) names[i] = members[i].DbName;
-        if (!NpgsqlRewriter.TryRewrite(op.Sql!, names, out var statements, out _) || statements.IsEmpty) return null;
+        var expandable = new bool[members.Count];
+        for (int i = 0; i < names.Length; i++)
+        {
+            names[i] = members[i].DbName;
+            expandable[i] = members[i].IsExpandable;
+        }
+        if (!NpgsqlRewriter.TryRewrite(op.Sql!, names, expandable, out var statements, out _) || statements.IsEmpty) return null;
         return new NpgsqlPlan(statements);
     }
 
@@ -101,7 +106,7 @@ public sealed partial class DapperInterceptorGenerator
             if (!SqlTools.IncludeParameter(map, member.CodeName, out var test)) continue;
 
             if (test // decided per execution
-                || member.IsExpandable || member.IsCustom // self-binding: arrays come later
+                || member.IsCustom // binds itself
                 || member.Direction != ParameterDirection.Input) // positional mode forbids output parameters
             {
                 return null;
@@ -184,6 +189,15 @@ public sealed partial class DapperInterceptorGenerator
                 && !member.IsDbString;
             var handler = hasHandler ? ctx.GeneratorContext.UseTypeHandler(handlerIndex) : "";
 
+            if (member.IsExpandable)
+            {
+                // a list: on Npgsql, Dapper binds the whole list as one array parameter
+                // (SqlMapper.PackListParameters, FeatureSupport.Arrays), value as-is; so do we
+                sb.Append(NpgsqlParameterType).Append(" arg").Append(i).Append(" = new ").Append(NpgsqlParameterType)
+                    .Append("(); // ").Append(member.CodeName).Append(": one array parameter").NewLine()
+                    .Append("arg").Append(i).Append(".Value = AsValue((object?)").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
+                continue;
+            }
             var typedValue = GetNpgsqlTypedValueType(in member, hasHandler);
             sb.Append(NpgsqlParameterType).Append(" arg").Append(i).Append(";").NewLine()
                 .Append("{ // ").Append(member.CodeName).Indent(false).NewLine()
