@@ -57,6 +57,9 @@ public class SqlTokenizerTests
     [InlineData("SQLite", "? ?2 @a :b $c", "PositionalParameter,Whitespace,PositionalParameter,Whitespace,NamedParameter,Whitespace,NamedParameter,Whitespace,NamedParameter")]
     [InlineData("General", "? $1 @a :b", "Symbol,Whitespace,Symbol,Number,Whitespace,NamedParameter,Whitespace,NamedParameter")]
     [InlineData("PostgreSql", "E'\\'' x", "Word,EscapeString,Whitespace,Word")]
+    [InlineData("PostgreSql", "E'it''s' x", "Word,EscapeString,Whitespace,Word")]
+    [InlineData("PostgreSql", "$q$a$q$$t$b$t$", "DollarString,DollarString")]
+    [InlineData("PostgreSql", "x$t$b$t$", "Word,Symbol,Word,Symbol,Word,Symbol,Word,Symbol")]
     // no escape strings in general SQL: the backslash is literal, then a doubled quote, then unterminated
     [InlineData("General", "E'\\'' x", "Word,String")]
     public void Kinds(string dialect, string sql, string expected)

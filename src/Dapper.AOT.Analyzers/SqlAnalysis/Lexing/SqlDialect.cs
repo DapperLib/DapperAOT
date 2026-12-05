@@ -33,12 +33,6 @@ internal enum SqlLexFeatures
     /// first included. Otherwise a name is a letter or <c>_</c> followed by letters, digits and <c>_</c>.
     /// </summary>
     NpgsqlParameterNames = 1 << 9,
-    /// <summary>
-    /// Npgsql's parser treats the first character after a top-level <c>;</c> (and whitespace)
-    /// as preceded by itself, which suppresses a placeholder, escape string or dollar quote
-    /// starting there. Not how the server lexes; it is how Npgsql decides what to rewrite.
-    /// </summary>
-    NpgsqlStatementStart = 1 << 10,
 }
 
 internal sealed class SqlDialect
@@ -60,13 +54,13 @@ internal sealed class SqlDialect
     public override string ToString() => Name;
 
     /// <summary>
-    /// PostgreSQL as Npgsql sees it: where the server's lexer and Npgsql's placeholder parser
-    /// disagree, this follows Npgsql, because Npgsql is what decides what reaches the server.
+    /// PostgreSQL, with Npgsql's placeholder spellings (<c>@x</c> and <c>:x</c>, names as
+    /// Npgsql reads them). The lexing itself is the server's; where Npgsql's parser gets that
+    /// wrong, the rewriter declines rather than copy it (notes/postgresql.md).
     /// </summary>
     public static SqlDialect PostgreSql { get; } = new(nameof(PostgreSql),
         SqlLexFeatures.NestedBlockComments | SqlLexFeatures.DollarQuotedStrings | SqlLexFeatures.EscapeStrings
-        | SqlLexFeatures.DollarPositionalParameters | SqlLexFeatures.NpgsqlParameterNames
-        | SqlLexFeatures.NpgsqlStatementStart, "@:");
+        | SqlLexFeatures.DollarPositionalParameters | SqlLexFeatures.NpgsqlParameterNames, "@:");
 
     /// <summary>SQLite; <c>$name</c> parameters with TCL-style suffixes are not modelled.</summary>
     public static SqlDialect SQLite { get; } = new(nameof(SQLite),

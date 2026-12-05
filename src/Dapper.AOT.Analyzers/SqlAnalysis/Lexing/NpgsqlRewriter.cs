@@ -47,6 +47,22 @@ internal enum NpgsqlRewriteDecline
     BackslashInString,
     /// <summary>An empty statement, e.g. <c>;;</c>.</summary>
     EmptyStatement,
+    /// <summary>
+    /// SQL that Npgsql's runtime parser reads differently from the server. We decline rather
+    /// than emit either reading: the correct one would make behaviour depend on whether the
+    /// connection is wrapped (a wrapped command still goes through Npgsql's parser), and
+    /// copying the wrong one is not a goal. Known cases, Npgsql 8-10:
+    /// <list type="bullet">
+    /// <item>a statement after a top-level <c>;</c> that starts with <c>@</c>, <c>:</c>,
+    /// <c>$</c> or <c>E'</c> - Npgsql treats that first character as preceded by itself, so a
+    /// placeholder there is not rewritten. No valid statement starts that way, so the server
+    /// rejects it either way;</item>
+    /// <item>a doubled quote inside <c>E'...'</c> - Npgsql ends the string there, and can then
+    /// rewrite a placeholder-like token inside what the server reads as one string literal.
+    /// Valid SQL, silently changed.</item>
+    /// </list>
+    /// </summary>
+    NpgsqlMisparse,
 }
 
 /// <summary>
@@ -113,6 +129,9 @@ internal static class NpgsqlRewriter
                 case SqlTokenKind.PositionalParameter:
                     haveNative = true;
                     break;
+                case SqlTokenKind.EscapeString when sql.IndexOf("''", token.Start + 1, token.Length - 2, StringComparison.Ordinal) >= 0:
+                    decline = NpgsqlRewriteDecline.NpgsqlMisparse;
+                    return false;
                 case SqlTokenKind.String or SqlTokenKind.EscapeString when HasFragileBackslash(sql, token):
                     decline = NpgsqlRewriteDecline.BackslashInString;
                     return false;
@@ -140,6 +159,11 @@ internal static class NpgsqlRewriter
                     t++;
                     if (t < tokens.Length && tokens[t].Kind == SqlTokenKind.Whitespace) t++;
                     statementStart = t;
+                    if (t < tokens.Length && StartsLikeNpgsqlMisreads(sql, tokens[t].Start))
+                    {
+                        decline = NpgsqlRewriteDecline.NpgsqlMisparse;
+                        return false;
+                    }
                     t--; // the loop increments
                     continue;
             }
@@ -158,6 +182,13 @@ internal static class NpgsqlRewriter
         statements = new EquatableArray<RewrittenStatement>(result.ToArray());
         decline = NpgsqlRewriteDecline.None;
         return true;
+    }
+
+    private static bool StartsLikeNpgsqlMisreads(string sql, int index)
+    {
+        char c = sql[index];
+        return c is '@' or ':' or '$'
+            || ((c | 0x20) == 'e' && index + 1 < sql.Length && sql[index + 1] == '\'');
     }
 
     private static string TrimPrefix(string name)

@@ -11,10 +11,12 @@ using Xunit;
 namespace Dapper.AOT.Test;
 
 /// <summary>
-/// The build-time PostgreSQL rewrite promises equivalence with Npgsql's runtime parser. These
-/// tests hold it to that: hand-written expectations for readability, then the same and a fuzzed
-/// corpus compared against Npgsql's own <c>SqlQueryParser</c>, reached by reflection (test code
-/// only). Where the rewriter declines there is nothing to compare: declining is always safe.
+/// The build-time PostgreSQL rewrite lexes as the server does, and promises the same result as
+/// Npgsql's runtime parser wherever that parser is right. Npgsql is the oracle: hand-written
+/// expectations for readability, then the same and a fuzzed corpus compared against its own
+/// <c>SqlQueryParser</c>, reached by reflection (test code only). Known Npgsql misparses decline
+/// (<see cref="NpgsqlRewriteDecline.NpgsqlMisparse"/>), so a divergence here is always news:
+/// either our bug, or a new Npgsql one to classify. Declining is always safe.
 /// </summary>
 public class NpgsqlRewriterTests(ITestOutputHelper log)
 {
@@ -58,6 +60,13 @@ public class NpgsqlRewriterTests(ITestOutputHelper log)
     [InlineData("select $1, @a", nameof(NpgsqlRewriteDecline.MixedPlaceholders))]
     [InlineData("select 1;; select @a", nameof(NpgsqlRewriteDecline.EmptyStatement))]
     [InlineData("select x'\\', @a", nameof(NpgsqlRewriteDecline.BackslashInString))]
+    // Npgsql misreads these; we decline rather than copy it (see NpgsqlRewriteDecline.NpgsqlMisparse)
+    [InlineData("select 1; @a", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
+    [InlineData("select 1;\n:a", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
+    [InlineData("select 1; $$ ; @a $$", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
+    [InlineData("select 1; E'x'", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
+    [InlineData("select E'it''s \\' @a'", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
+    [InlineData("select E'it''s'", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
     public void Declines(string sql, string expected)
     {
         Assert.False(NpgsqlRewriter.TryRewrite(sql, DefaultNames, out _, out var decline));
@@ -85,7 +94,6 @@ public class NpgsqlRewriterTests(ITestOutputHelper log)
     [InlineData("select E'a'\n'\\'@a', @a")]
     [InlineData("select E'a'\n-- comment\n'\\'@a', @a")]
     [InlineData("select E'a' '\\', @a")]
-    [InlineData("select E'it''s', @a")]
     public void EscapeStringsMatchNpgsql(string sql) => AssertMatchesNpgsql(sql, DefaultNames, requireRewrite: false);
 
     [Fact]

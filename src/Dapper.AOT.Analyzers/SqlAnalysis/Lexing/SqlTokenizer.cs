@@ -74,18 +74,12 @@ internal static class SqlTokenizer
 
         var tokens = ImmutableArray.CreateBuilder<SqlToken>();
         int i = 0, end = sql.Length;
-        int escapedQuoteAt = -1; // where an E'...' string continues across a newline, Npgsql-style
+        int escapedQuoteAt = -1; // where an E'...' string continues across a newline
         SqlTokenKind previousKind = SqlTokenKind.Whitespace;
         bool havePrevious = false;
-        int depth = 0;
-        // Npgsql quirk: after a statement separator, the next statement's first character is
-        // its own "previous character" - so ";@x" is not a placeholder, ";e'..'" is not an
-        // escape string and ";$$" is not a dollar quote. Mirrored where the dialect asks.
-        int selfPrecededAt = -1;
-        bool quirk = dialect.Has(SqlLexFeatures.NpgsqlStatementStart);
-        // and straight after a quoted run (string, quoted identifier, dollar string), Npgsql
-        // has no previous character at all: "$q$..$q$$t$" opens a second dollar quote
-        int resetAt = -1;
+        // a quoted run is a token of its own, so nothing "precedes" the character after it:
+        // in "$q$..$q$$t$" the second '$' is not inside an identifier, and opens a dollar quote
+        int afterQuotedAt = -1;
 
         while (i < end)
         {
@@ -113,7 +107,7 @@ internal static class SqlTokenizer
             else if (c == '\'')
             {
                 if (dialect.Has(SqlLexFeatures.EscapeStrings)
-                    && (i == escapedQuoteAt || IsEscapeStringStart(sql, i, havePrevious ? previousKind : SqlTokenKind.Whitespace, selfPrecededAt, resetAt)))
+                    && (i == escapedQuoteAt || IsEscapeStringStart(sql, i, havePrevious ? previousKind : SqlTokenKind.Whitespace, afterQuotedAt)))
                 {
                     i = SkipEscapeString(sql, i, out unterminated);
                     kind = SqlTokenKind.EscapeString;
@@ -141,7 +135,7 @@ internal static class SqlTokenizer
                 kind = SqlTokenKind.QuotedIdentifier;
             }
             else if (c == '$' && dialect.Has(SqlLexFeatures.DollarQuotedStrings | SqlLexFeatures.DollarPositionalParameters)
-                && !IsNpgsqlIdentifier(Prev(sql, i, selfPrecededAt, resetAt)))
+                && !IsNpgsqlIdentifier(Prev(sql, i, afterQuotedAt)))
             {
                 // after an identifier character, '$' is part of that identifier (or an operator)
                 if (dialect.Has(SqlLexFeatures.DollarPositionalParameters) && IsAsciiDigit(Peek(sql, i + 1)))
@@ -162,7 +156,7 @@ internal static class SqlTokenizer
                 }
             }
             else if (dialect.NamedParameterPrefixes.IndexOf(c) >= 0
-                && Prev(sql, i, selfPrecededAt, resetAt) != c // "@@x", "::x" are not placeholders
+                && Prev(sql, i, afterQuotedAt) != c // "@@x", "::x" are not placeholders
                 && IsParameterNameStart(Peek(sql, i + 1), dialect))
             {
                 i += 2;
@@ -200,23 +194,10 @@ internal static class SqlTokenizer
             tokens.Add(new SqlToken(kind, start, i - start, unterminated));
             previousKind = kind;
             havePrevious = true;
-            switch (kind)
+            if (kind is SqlTokenKind.String or SqlTokenKind.EscapeString or SqlTokenKind.DollarString
+                or SqlTokenKind.QuotedIdentifier)
             {
-                case SqlTokenKind.OpenParen:
-                    depth++;
-                    break;
-                case SqlTokenKind.CloseParen:
-                    depth--;
-                    break;
-                case SqlTokenKind.Semicolon when quirk && depth == 0:
-                    int next = i;
-                    while (next < end && char.IsWhiteSpace(sql[next])) next++;
-                    selfPrecededAt = next;
-                    break;
-                case SqlTokenKind.String or SqlTokenKind.EscapeString or SqlTokenKind.DollarString
-                    or SqlTokenKind.QuotedIdentifier when quirk:
-                    resetAt = i;
-                    break;
+                afterQuotedAt = i;
             }
         }
         return tokens.ToImmutable();
@@ -226,13 +207,11 @@ internal static class SqlTokenizer
         => index >= 0 && index < sql.Length ? sql[index] : '\0';
 
     /// <summary>
-    /// The character Npgsql considers to precede <paramref name="index"/>: usually the one
-    /// before it, but itself at a statement start, and nothing straight after a quoted run.
+    /// The character that lexically precedes <paramref name="index"/>: the one before it,
+    /// except that nothing precedes the character straight after a quoted run.
     /// </summary>
-    private static char Prev(string sql, int index, int selfPrecededAt, int resetAt)
-        => index == selfPrecededAt ? Peek(sql, index)
-            : index == resetAt ? '\0'
-            : Peek(sql, index - 1);
+    private static char Prev(string sql, int index, int afterQuotedAt)
+        => index == afterQuotedAt ? '\0' : Peek(sql, index - 1);
 
     private static int SkipToEndOfLine(string sql, int i)
     {
@@ -300,9 +279,9 @@ internal static class SqlTokenizer
     }
 
     /// <summary>
-    /// <c>E'...'</c>: backslash escapes the next character, and the first unescaped quote ends
-    /// it. A doubled quote is <b>not</b> special here: Npgsql ends the escape string and starts
-    /// a plain one, so we do the same.
+    /// <c>E'...'</c>: backslash escapes the next character, and a doubled quote is an escaped
+    /// quote, as the server reads it. (Npgsql 8-10 instead ends the string at a doubled quote;
+    /// that is a known misparse, and the rewriter declines it rather than copy it.)
     /// </summary>
     private static int SkipEscapeString(string sql, int i, out bool unterminated)
     {
@@ -317,6 +296,11 @@ internal static class SqlTokenizer
             }
             else if (c == '\'')
             {
+                if (Peek(sql, i) == '\'')
+                {
+                    i++;
+                    continue;
+                }
                 unterminated = false;
                 return i;
             }
@@ -326,18 +310,19 @@ internal static class SqlTokenizer
     }
 
     /// <summary>
-    /// Whether the quote at <paramref name="i"/> opens an escape string. Npgsql's rule is an
-    /// <c>e</c> or <c>E</c>, not preceded by an ASCII letter, immediately before the quote - and
-    /// only when that <c>e</c> was read as ordinary text rather than as part of a placeholder
-    /// name or a would-be dollar-quote tag.
+    /// Whether the quote at <paramref name="i"/> opens an escape string: an <c>e</c> or <c>E</c>
+    /// not preceded by an ASCII letter, read as ordinary text rather than as part of a
+    /// placeholder name or a would-be dollar-quote tag. That is Npgsql's rule; the server's
+    /// differs in corners such as <c>_e'...'</c>. The classification only matters when the string
+    /// holds a backslash, and the rewriter declines all but the spellings both agree on.
     /// </summary>
-    private static bool IsEscapeStringStart(string sql, int i, SqlTokenKind previousKind, int selfPrecededAt, int resetAt)
+    private static bool IsEscapeStringStart(string sql, int i, SqlTokenKind previousKind, int afterQuotedAt)
     {
         if ((Peek(sql, i - 1) | 0x20) != 'e') return false;
         if (previousKind == SqlTokenKind.NamedParameter) return false;
-        char before = Prev(sql, i - 1, selfPrecededAt, resetAt);
+        char before = Prev(sql, i - 1, afterQuotedAt);
         if (IsAsciiLetter(before)) return false;
-        if (before == '$' && !IsNpgsqlIdentifier(Prev(sql, i - 2, selfPrecededAt, resetAt)))
+        if (before == '$' && !IsNpgsqlIdentifier(Prev(sql, i - 2, afterQuotedAt)))
         {
             // Npgsql read "$e" as the start of a dollar-quote tag, which "'" then abandoned
             return false;
@@ -346,9 +331,9 @@ internal static class SqlTokenizer
     }
 
     /// <summary>
-    /// After an escape string, Npgsql treats a quote reached across whitespace that includes a
-    /// newline (and optionally <c>--</c> comments) as a continuation, also escaped. Returns the
-    /// index of that quote, or -1.
+    /// String continuation: after an escape string, a quote reached across whitespace that
+    /// includes a newline (and optionally <c>--</c> comments) continues it, still escaped. This
+    /// is the server's rule, and Npgsql's. Returns the index of that quote, or -1.
     /// </summary>
     private static int FindEscapedContinuation(string sql, int i)
     {
@@ -434,8 +419,9 @@ internal static class SqlTokenizer
     internal static bool IsAsciiLetter(char c) => (uint)((c | 0x20) - 'a') <= 'z' - 'a';
     internal static bool IsAsciiDigit(char c) => (uint)(c - '0') <= 9;
 
-    // the predicates below are Npgsql's own (SqlQueryParser), byte for byte in effect: they
-    // decide what Npgsql rewrites, so they must not be "improved" to match the server's lexer
+    // the predicates below are Npgsql's own (SqlQueryParser). Where they differ from the
+    // server's lexer the differences only affect SQL the rewriter declines, or that the server
+    // rejects; they are kept so that the differential tests compare like with like
     private static bool IsNpgsqlIdentifierStart(char c)
         => IsAsciiLetter(c) || c == '_' || (uint)(c - 128) <= 127u;
     private static bool IsNpgsqlDollarTagChar(char c)

@@ -211,29 +211,34 @@ pure function, not yet wired into the generator.
 - `NpgsqlRewriterTests`: hand-written cases, each also checked against Npgsql's own
   `SqlQueryParser` by reflection, plus a seeded fuzz corpus of 50k inputs per run. Set
   `DAPPERAOT_FUZZ=iterations[,seed]` for a local soak. Clean against Npgsql 10.0.2 (net8/net10)
-  and 8.0.9 (net48); 4M inputs over seeds 1-4 at the time of writing, about 45% compared and the
+  and 8.0.9 (net48); 4M inputs over seeds 1-4 at the time of writing, about 42% compared and the
   rest declined (mostly random fragments leaving quotes open).
 
-**Npgsql quirks found by the fuzzer, and now mirrored.** These are why "match Npgsql" and "lex
-PostgreSQL correctly" are different targets:
+**The target is correct lexing; Npgsql is the oracle, not the specification.** An earlier cut of
+this branch mirrored Npgsql's parser exactly, including where it is wrong. That was the wrong goal:
+failing identically is not equivalence worth having. The position now:
 
-- **after a top-level `;`, the next statement's first character counts as its own previous
-  character.** So `;@x` is not rewritten, `;e'...'` is not an escape string, and `;$$` is not a
-  dollar quote. This comes from Npgsql's `SemiColon` state leaving `ch` on that character;
-- **straight after a quoted run (`'...'`, `"..."`, `$tag$...$tag$`, `E'...'`) there is no
-  previous character.** So `$q$...$q$$t$` opens a second dollar quote, where the raw previous
-  character (`$`) would say it cannot;
-- placeholder names are any run of letters, digits, `_` and `.` (so `@1` and `@a.b` are names),
-  and **a placeholder naming no parameter is left as written**. That is what makes `a[1:2]` safe;
-- `E'it''s'` is an escape string `E'it'` followed by a *plain* string `'s'`, not one string
-  with a doubled quote;
-- an `E'...'` string continues into a following `'...'` reached across a newline (and `--`
-  comments), and the continuation is escaped too.
+- the tokenizer lexes PostgreSQL as the server does. Npgsql's placeholder *spellings* (`@x`,
+  `:x`, names as Npgsql reads them, and a placeholder naming no parameter left as written) are
+  kept, because they decide what is rewritten in valid SQL; `a[1:2]` is safe because of the
+  last one;
+- where Npgsql's parser and the server disagree, the rewriter **declines**
+  (`NpgsqlRewriteDecline.NpgsqlMisparse`). It does not emit the correct reading, because a
+  wrapped connection still goes through Npgsql's parser, and behaviour must not depend on
+  wrapping. Declining keeps today's behaviour, bug included;
+- the differential tests therefore treat any divergence as news: our bug, or a new Npgsql one to
+  classify. 4M fuzzed inputs (seeds 1-4) find nothing outside the known cases.
 
-**Declines at present:** unterminated runs; an unbalanced `)`; native `$1` mixed with rewritten
-names; bound names differing only by case; empty statements (`;;`); a plain `'...'` string
-containing a backslash (it depends on `standard_conforming_strings`, which only the server
-knows); and an `E'...'` string with a backslash in any but the clear spellings.
+**Known Npgsql misparses** (8.0.9 and 10.0.2, confirmed through the harness):
+
+| case | what Npgsql does | does it matter? |
+| --- | --- | --- |
+| a statement after a top-level `;` starting with `@`, `:`, `$` or `E'` | treats that first character as preceded by itself (its `SemiColon` state leaves `ch` there), so `select 1; @a` is sent as `@a` with nothing bound | no: no valid statement starts that way, so the server rejects it either way |
+| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s ' @a'` (one literal to the server) is sent as `E'it''s ' $1'` with `a` bound | **yes: valid SQL silently changed.** Whether the server then errors or stores the altered literal is unconfirmed (needs a live server). Worth reporting upstream |
+
+One thing first suspected as a quirk is not one: straight after a quoted run there is no
+"previous character", so `$q$..$q$$t$` opens a second dollar quote. Npgsql and the server agree
+on that; it was this branch's first tokenizer that got it wrong.
 
 **Next in phase 1:** wire the rewrite into the generator. That means a `SqlPlan` on the success
 state, a guarded `GetCommand`, and positional `AddParameters`, with enumerable members as one
