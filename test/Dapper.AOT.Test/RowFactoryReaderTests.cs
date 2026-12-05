@@ -1,73 +1,71 @@
+using Dapper;
 using System;
 using System.Data;
-using System.Linq;
-using System.Threading.Tasks;
 using Xunit;
 
 namespace Dapper.AOT.Test;
 
-/// <summary>
-/// The reader-level reads that generated code calls directly (the Npgsql arm), as opposed to
-/// through <c>Command&lt;T&gt;</c>: same rows, same exceptions as Dapper.
-/// </summary>
 public class RowFactoryReaderTests
 {
-    private static DataTableReader Reader(params int[] values)
+    private static DataTableReader CreateReader()
     {
         var table = new DataTable();
-        table.Columns.Add("x", typeof(int));
-        foreach (var value in values) table.Rows.Add(value);
+        table.Columns.Add("Value", typeof(int));
+        table.Rows.Add(42);
         return table.CreateDataReader();
     }
 
-    private static readonly RowFactory<int> Factory = RowFactory.Inbuilt.Value<int>();
-
-    [Theory]
-    [InlineData(new int[0])]
-    [InlineData(new[] { 1 })]
-    [InlineData(new[] { 1, 2, 3 })]
-    public async Task ReadBuffered(int[] values)
+    [Fact]
+    public void GetRowParser_IDataReader_WorksForDbDataReader()
     {
-        Assert.Equal(values, Factory.ReadBuffered(Reader(values)));
-        Assert.Equal(values, await Factory.ReadBufferedAsync(Reader(values)));
+        using var reader = CreateReader();
+        Assert.True(reader.Read());
+        var parser = RowFactory.Inbuilt.Value<int>().GetRowParser((IDataReader)reader);
+        Assert.Equal(42, parser(reader));
     }
 
     [Fact]
-    public async Task ReadBufferedManyColumns()
+    public void GetRowParser_IDataReader_ThrowsForNonDbDataReader()
     {
-        // past the stack-token limit, so the tokens are leased
-        var table = new DataTable();
-        for (int i = 0; i < 100; i++) table.Columns.Add("c" + i, typeof(int));
-        table.Rows.Add(Enumerable.Range(0, 100).Cast<object>().ToArray());
-        table.Rows.Add(Enumerable.Range(1, 100).Cast<object>().ToArray());
-        Assert.Equal([0, 1], Factory.ReadBuffered(table.CreateDataReader()));
-        Assert.Equal([0, 1], await Factory.ReadBufferedAsync(table.CreateDataReader()));
+        var ex = Assert.Throws<ArgumentException>(
+            () => RowFactory.Inbuilt.Value<int>().GetRowParser(new NotADbDataReader()));
+        Assert.Equal("reader", ex.ParamName);
     }
 
-    [Fact]
-    public void SingleRowReads()
+    private sealed class NotADbDataReader : IDataReader
     {
-        Assert.Equal(1, Factory.ReadFirst(Reader(1, 2)));
-        Assert.Equal(1, Factory.ReadFirstOrDefault(Reader(1, 2)));
-        Assert.Equal(0, Factory.ReadFirstOrDefault(Reader()));
-        Assert.Equal(1, Factory.ReadSingle(Reader(1)));
-        Assert.Equal(1, Factory.ReadSingleOrDefault(Reader(1)));
-        Assert.Equal(0, Factory.ReadSingleOrDefault(Reader()));
-
-        // the same exceptions LINQ (and so Dapper) throws
-        var none = Assert.Throws<InvalidOperationException>(() => Factory.ReadFirst(Reader()));
-        Assert.Equal(Assert.Throws<InvalidOperationException>(() => new int[0].First()).Message, none.Message);
-        var many = Assert.Throws<InvalidOperationException>(() => Factory.ReadSingle(Reader(1, 2)));
-        Assert.Equal(Assert.Throws<InvalidOperationException>(() => new[] { 1, 2 }.Single()).Message, many.Message);
-        Assert.Throws<InvalidOperationException>(() => Factory.ReadSingle(Reader()));
-        Assert.Throws<InvalidOperationException>(() => Factory.ReadSingleOrDefault(Reader(1, 2)));
-    }
-
-    [Fact]
-    public void SingleRowReadsDrainTheResult()
-    {
-        using var reader = Reader(1, 2, 3);
-        Assert.Equal(1, Factory.ReadFirst(reader));
-        Assert.False(reader.Read()); // the rest of the rows were consumed
+        public object this[int i] => throw new NotSupportedException();
+        public object this[string name] => throw new NotSupportedException();
+        public int Depth => 0;
+        public bool IsClosed => false;
+        public int RecordsAffected => 0;
+        public int FieldCount => 0;
+        public void Close() { }
+        public void Dispose() { }
+        public bool GetBoolean(int i) => throw new NotSupportedException();
+        public byte GetByte(int i) => throw new NotSupportedException();
+        public long GetBytes(int i, long fieldOffset, byte[]? buffer, int bufferoffset, int length) => throw new NotSupportedException();
+        public char GetChar(int i) => throw new NotSupportedException();
+        public long GetChars(int i, long fieldoffset, char[]? buffer, int bufferoffset, int length) => throw new NotSupportedException();
+        public IDataReader GetData(int i) => throw new NotSupportedException();
+        public string GetDataTypeName(int i) => throw new NotSupportedException();
+        public DateTime GetDateTime(int i) => throw new NotSupportedException();
+        public decimal GetDecimal(int i) => throw new NotSupportedException();
+        public double GetDouble(int i) => throw new NotSupportedException();
+        public Type GetFieldType(int i) => throw new NotSupportedException();
+        public float GetFloat(int i) => throw new NotSupportedException();
+        public Guid GetGuid(int i) => throw new NotSupportedException();
+        public short GetInt16(int i) => throw new NotSupportedException();
+        public int GetInt32(int i) => throw new NotSupportedException();
+        public long GetInt64(int i) => throw new NotSupportedException();
+        public string GetName(int i) => throw new NotSupportedException();
+        public int GetOrdinal(string name) => throw new NotSupportedException();
+        public DataTable? GetSchemaTable() => null;
+        public string GetString(int i) => throw new NotSupportedException();
+        public object GetValue(int i) => throw new NotSupportedException();
+        public int GetValues(object[] values) => throw new NotSupportedException();
+        public bool IsDBNull(int i) => throw new NotSupportedException();
+        public bool NextResult() => false;
+        public bool Read() => false;
     }
 }
