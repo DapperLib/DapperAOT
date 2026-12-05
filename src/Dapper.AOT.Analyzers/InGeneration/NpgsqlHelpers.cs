@@ -652,5 +652,48 @@ namespace Dapper.Aot.Generated
                 if (close) connection.Close();
             }
         }
+
+        // multi-exec: the whole list as one batch, as today's path on net6+ (one DbBatch, so
+        // all-or-nothing); nothing to do for an empty or null list, and no connection touched
+
+        public static int ExecuteMulti<TArgs>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout,
+            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add)
+        {
+            if (values is null) return 0;
+            using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+            batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
+            foreach (var value in values) add(batch, value);
+            if (batch.BatchCommands.Count == 0) return 0;
+            var close = false;
+            try
+            {
+                close = OpenIfClosed(connection);
+                return batch.ExecuteNonQuery();
+            }
+            finally
+            {
+                if (close) connection.Close();
+            }
+        }
+
+        public static async global::System.Threading.Tasks.Task<int> ExecuteMultiAsync<TArgs>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout,
+            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Threading.CancellationToken cancellationToken)
+        {
+            if (values is null) return 0;
+            using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+            batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
+            foreach (var value in values) add(batch, value);
+            if (batch.BatchCommands.Count == 0) return 0;
+            var close = false;
+            try
+            {
+                close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
+                return await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (close) connection.Close();
+            }
+        }
     }
 }

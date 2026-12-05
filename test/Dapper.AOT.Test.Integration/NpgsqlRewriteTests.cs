@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Data;
 using Dapper.AOT.Test.Integration.Executables.Models;
@@ -78,6 +79,44 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         Assert.Contains("return buffered ? ", GeneratedCode);
         // not run before enumeration; then the batch's rows; async; and "either", unbuffered
         Assert.Equal("0|6|1|4,5,6|4,5|False", result.Unbuffered);
+
+        Assert.Contains("NpgsqlHelpers.ExecuteMulti(npgsql, ", GeneratedCode);
+        Assert.Contains("NpgsqlHelpers.ExecuteMultiAsync(npgsql, ", GeneratedCode);
+        // 3 inserted; 2 items x 2 updates; async; empty; a failing item undoes its batch
+        Assert.Equal("3|4|1|0|rolled back: 0|TEN:a,ELEVEN:b,twelve:,thirteen:", result.Multi);
+    }
+
+    [Fact]
+    public void SameAnswersAsTodaysPath()
+    {
+        // the same user code, compiled without and then with the rewrite, on a fresh table each time
+        DbConnection.Execute($"truncate {NpgsqlRewriteRow.TableName}");
+        var today = ExecuteInterceptedUserCode<NpgsqlParityUsage, string>(DbConnection);
+        Assert.DoesNotContain("NpgsqlHelpers", GeneratedCode);
+
+        DbConnection.Execute($"truncate {NpgsqlRewriteRow.TableName}");
+        var rewritten = ExecuteInterceptedUserCode<NpgsqlParityUsage, string>(DbConnection,
+            new Dictionary<string, string> { ["dapper.npgsql_rewrite"] = "true" });
+        Assert.Contains("NpgsqlHelpers.ExecuteMulti(npgsql, ", GeneratedCode);
+        Assert.Contains("NpgsqlHelpers.QueryUnbuffered(npgsql, ", GeneratedCode);
+
+        Assert.Equal(today, rewritten);
+        Assert.Equal("2|2|0|23505:0|2|1|0|6|null|one:a|one:a,two:b,four:x,five:,lazy:", rewritten); // and pin what that is
+    }
+
+    [Fact]
+    public void MultiStatementMultiExecFailsOnTodaysPath()
+    {
+        DbConnection.Execute($"truncate {NpgsqlRewriteRow.TableName}; insert into {NpgsqlRewriteRow.TableName} (id, name) values (1, 'one'), (2, 'two')");
+
+        // today: the whole SQL goes in each DbBatchCommand, and Npgsql allows one statement per batch command
+        var ex = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExecuteInterceptedUserCode<NpgsqlMultiStatementMultiExecUsage, int>(DbConnection));
+        var inner = Assert.IsType<NotSupportedException>(ex.InnerException);
+        Assert.Contains("multiple SQL statements", inner.Message);
+
+        // rewritten: one batch command per statement, per item
+        Assert.Equal(4, ExecuteInterceptedUserCode<NpgsqlMultiStatementMultiExecUsage, int>(DbConnection,
+            new Dictionary<string, string> { ["dapper.npgsql_rewrite"] = "true" }));
     }
 
     [Fact]

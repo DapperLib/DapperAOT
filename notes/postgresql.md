@@ -419,8 +419,29 @@ connection opened on the first `MoveNext`, as today, not at the call. Async: a c
 runtime `RowFactory<T>.ReadUnbuffered[Async]`. Checked end to end: an unbuffered
 `insert ...; select` has not run before enumeration and has after.
 
+**Multi-exec.** `Execute(sql, list)` / `ExecuteAsync`: the whole list as one `NpgsqlBatch`, each
+item adding one batch command per statement via the factory's `AddNpgsql(batch, item)`;
+`NpgsqlHelpers.ExecuteMulti[Async]` owns the batch, opens if closed, and returns 0 for an empty or
+null list without touching the connection. Only where the target's `DbConnection` has
+`CanCreateBatch` (net6+), because that is where today's path also sends one `DbBatch` (so
+all-or-nothing is unchanged); elsewhere today runs one command per item, and stays. Detection is
+by that member, not the `DbBatch` type, which Npgsql's netstandard2.0 build polyfills (found by
+the net48 golden). Declines `[BatchSize]` (sequential or chunked: today's business) and element
+token members. Transaction and timeout are applied as in #240; today's batch path ignores both
+until #240 lands (#233).
+
+Found on the way: today's multi-exec with **several statements per item fails on Npgsql**. It
+puts the whole SQL in each `DbBatchCommand`, and Npgsql allows one statement per batch command
+(`NotSupportedException`). The rewrite splits them, so it works. Pinned by
+`MultiStatementMultiExecFailsOnTodaysPath`, which runs the same user code both ways.
+
+**Parity.** `SameAnswersAsTodaysPath` compiles one user-code file without and then with the
+option, on a fresh table each time, and requires identical answers: multi-exec (including a
+failing item rolling back its batch), several statements in one call, unbuffered laziness,
+single rows and scalars.
+
 **Next:**
-- `[RowCount]` members; multi-exec as one batch;
+- `[RowCount]` members; `[BatchSize]` multi-exec (chunking, once #240 settles the semantics);
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
 - **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how

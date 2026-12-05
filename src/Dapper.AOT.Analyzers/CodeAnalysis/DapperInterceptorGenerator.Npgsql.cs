@@ -57,7 +57,22 @@ public sealed partial class DapperInterceptorGenerator
         }
         if (!IsSupportedNpgsqlMethod(flags, op.Method)) return null;
         if (op.AdditionalCommandState is { HasCommandProperties: true }) return null; // [CommandProperty] targets today's command
-        if (op.ParameterPlan is not { IsCollection: false, IsDynamicBag: false } plan) return null; // multi-exec: later
+        var plan = op.ParameterPlan;
+        bool multi = false;
+        if (plan is { IsCollection: true })
+        {
+            // multi-exec: one NpgsqlBatch for the whole list, where today's path also batches
+            if (!environment.NpgsqlMultiExec || !flags.HasAny(OperationFlags.Execute) || flags.HasAny(OperationFlags.Scalar)
+                || plan.Element is null || plan.CastType is null
+                || op.AdditionalCommandState?.BatchSize is not null) // [BatchSize]: sequential or chunked, today's business
+            {
+                return null;
+            }
+            plan = plan.Element;
+            multi = true;
+        }
+        if (plan is not { IsCollection: false, IsDynamicBag: false }) return null;
+        if (multi && FindCancellationMember(plan) is not null) return null; // a token per item: today's business
 
         var map = op.ParameterMap;
         if (string.IsNullOrWhiteSpace(map) || map == "?") return null;
@@ -73,7 +88,7 @@ public sealed partial class DapperInterceptorGenerator
             expandable[i] = members[i].IsExpandable;
         }
         if (!NpgsqlRewriter.TryRewrite(op.Sql!, names, expandable, out var statements, out _) || statements.IsEmpty) return null;
-        return new NpgsqlPlan(statements);
+        return new NpgsqlPlan(statements, multi);
     }
 
     private static bool IsSupportedNpgsqlMethod(OperationFlags flags, InterceptedMethod method)
@@ -146,16 +161,29 @@ public sealed partial class DapperInterceptorGenerator
         ctx.GeneratorContext.IncludeGenerationType(IncludedGeneration.NpgsqlHelpers); // the arm runs what this builds
         var members = GetBoundMembers(type, map)!;
         var statements = npgsql.Statements;
-        bool batch = statements.Length > 1;
+        bool multi = npgsql.IsMulti;
+        bool batch = multi || statements.Length > 1;
         var declaredType = type.DeclaredType;
 
-        sb.NewLine().Append("// Npgsql: native $n SQL, unnamed parameters; sent as-is").NewLine()
-            .Append("internal static ").Append(batch ? "global::Npgsql.NpgsqlBatch" : "global::Npgsql.NpgsqlCommand")
-            .Append(" CreateNpgsql(").Append(NpgsqlConnectionType).Append(" connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, ")
-            .Append(declaredType).Append(" args)").Indent().NewLine();
+        sb.NewLine().Append("// Npgsql: native $n SQL, unnamed parameters; sent as-is").NewLine();
+        if (multi)
+        {
+            // multi-exec: NpgsqlHelpers.ExecuteMulti owns the batch; each item adds its statements
+            sb.Append("internal static void AddNpgsql(global::Npgsql.NpgsqlBatch batch, ").Append(declaredType).Append(" args)").Indent().NewLine();
+        }
+        else
+        {
+            sb.Append("internal static ").Append(batch ? "global::Npgsql.NpgsqlBatch" : "global::Npgsql.NpgsqlCommand")
+                .Append(" CreateNpgsql(").Append(NpgsqlConnectionType).Append(" connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, ")
+                .Append(declaredType).Append(" args)").Indent().NewLine();
+        }
 
         // timeout: as the named path does today (see #229), so the two arms cannot differ
-        if (batch)
+        if (multi)
+        {
+            // created by the helper
+        }
+        else if (batch)
         {
             sb.Append("var batch = new global::Npgsql.NpgsqlBatch(connection, (").Append(NpgsqlTransactionType).Append("?)transaction);").NewLine()
                 .Append("batch.Timeout = commandTimeout.GetValueOrDefault();").NewLine();
@@ -213,13 +241,15 @@ public sealed partial class DapperInterceptorGenerator
         if (batch)
         {
             sb.Append("global::Npgsql.NpgsqlBatchCommand cmd;").NewLine();
-            foreach (var statement in statements)
+            for (int i = 0; i < statements.Length; i++)
             {
+                var statement = statements[i];
                 sb.Append("cmd = new global::Npgsql.NpgsqlBatchCommand(").AppendVerbatimLiteral(statement.Text).Append(");").NewLine();
                 WriteParameterAdds(sb, statement, added);
-                sb.Append("batch.BatchCommands.Add(cmd);").NewLine();
+                sb.Append("batch.BatchCommands.Add(cmd);");
+                if (!multi || i != statements.Length - 1) sb.NewLine(); // multi: nothing follows the last
             }
-            sb.Append("return batch;");
+            if (!multi) sb.Append("return batch;");
         }
         else
         {
@@ -268,6 +298,30 @@ public sealed partial class DapperInterceptorGenerator
             if (member.IsMapped && member.IsCancellation) return member;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Multi-exec: the whole list as one <c>NpgsqlBatch</c>, each item adding its statements via
+    /// the factory's <c>AddNpgsql</c>; today's call follows as the fallback.
+    /// </summary>
+    private static void WriteNpgsqlMultiArm(CodeWriter sb, OperationFlags flags, in EquatableArray<MethodParam> methodParameters,
+        string castType, int factoryIndex)
+    {
+        bool hasTransaction = HasParam(methodParameters, "transaction");
+        sb.Append("if (cnn is ").Append(NpgsqlConnectionType).Append(" npgsql");
+        if (hasTransaction) sb.Append(" && transaction is null or ").Append(NpgsqlTransactionType);
+        sb.Append(")").Indent().NewLine();
+
+        bool isAsync = flags.HasAny(OperationFlags.Async);
+        sb.Append("return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteMulti").Append(isAsync ? "Async" : "")
+            .Append("(npgsql, ").Append(hasTransaction ? "transaction" : "null").Append(", ")
+            .Append(HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null").Append(", (")
+            .Append(castType).Append(")param!, CommandFactory").Append(factoryIndex).Append(".AddNpgsql");
+        if (isAsync)
+        {
+            sb.Append(", ").Append(HasParam(methodParameters, "cancellationToken") ? "cancellationToken" : "default");
+        }
+        sb.Append(");").Outdent().NewLine();
     }
 
     private static void WriteNpgsqlArm(CodeWriter sb, InterceptedMethod method, RowPlan? resultPlan, OperationFlags flags,
@@ -391,11 +445,14 @@ public sealed partial class DapperInterceptorGenerator
 /// A call-site's SQL as Npgsql statements: native <c>$n</c> text, and for each placeholder the
 /// index of the bound member that supplies it. Part of the interceptor and factory keys.
 /// </summary>
-internal sealed class NpgsqlPlan(EquatableArray<RewrittenStatement> statements) : IEquatable<NpgsqlPlan>
+internal sealed class NpgsqlPlan(EquatableArray<RewrittenStatement> statements, bool isMulti = false) : IEquatable<NpgsqlPlan>
 {
     public EquatableArray<RewrittenStatement> Statements { get; } = statements;
 
-    public bool Equals(NpgsqlPlan? other) => other is not null && Statements.Equals(other.Statements);
+    /// <summary>Multi-exec: the factory adds each item's statements to one shared batch.</summary>
+    public bool IsMulti { get; } = isMulti;
+
+    public bool Equals(NpgsqlPlan? other) => other is not null && IsMulti == other.IsMulti && Statements.Equals(other.Statements);
     public override bool Equals(object? obj) => Equals(obj as NpgsqlPlan);
     public override int GetHashCode() => Statements.GetHashCode();
 }

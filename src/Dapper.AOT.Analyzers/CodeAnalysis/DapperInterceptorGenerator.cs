@@ -313,7 +313,11 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             systemObjectPlan: ParamPlan.Create(compilation.GetSpecialType(SpecialType.System_Object))!,
             typeHandlers: GetTypeHandlers(compilation),
             targetsNativeAot: targetsNativeAot,
-            npgsqlRewrite: npgsqlRewrite && SupportsNpgsqlRewrite(compilation));
+            npgsqlRewrite: npgsqlRewrite && SupportsNpgsqlRewrite(compilation),
+            // DbConnection.CanCreateBatch (net6+) is what today's runtime batches on; not the DbBatch
+            // type, which Npgsql's netstandard2.0 build polyfills
+            npgsqlMultiExec: npgsqlRewrite && SupportsNpgsqlRewrite(compilation)
+                && compilation.GetTypeByMetadataName("System.Data.Common.DbConnection")?.GetMembers("CanCreateBatch").IsEmpty == false);
     }
 
     /// <summary>
@@ -695,7 +699,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             {
                 WriteGetRowParser(sb, resultPlan, readers, grp.Key.Flags);
             }
-            else if (!TryWriteMultiExecImplementation(sb, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, fixedSql, additionalCommandState))
+            else if (!TryWriteMultiExecImplementation(sb, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, fixedSql, additionalCommandState, npgsql))
             {
                 WriteSingleImplementation(sb, method, resultPlan, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, readers, fixedSql, additionalCommandState, npgsql);
             }

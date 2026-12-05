@@ -2,6 +2,7 @@
 using Dapper;
 using System.Data;
 using System.Data.Common;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 [module: DapperAot]
@@ -55,6 +56,22 @@ public static class Foo
 
         // "either": the caller's buffered argument decides, as today
         _ = connection.Query<int>("select id from customers where name = @name", new { name }, buffered: buffered);
+    }
+
+    static async Task MultiExec(DbConnection connection, System.Collections.Generic.List<Row> rows, int[] ids)
+    {
+        // multi-exec: one NpgsqlBatch for the whole list where today's path also batches (net6+;
+        // the net48 golden keeps today's path), each item adding its statements
+        _ = connection.Execute("insert into t (id, big) values (@Id, @Big)", rows);
+        _ = await connection.ExecuteAsync("insert into t (id, big) values (@Id, @Big)", rows.ToArray());
+        _ = connection.Execute("update t set big = @b where id = @a; delete from u where id = @a", new[] { new { a = 1, b = 2L }, new { a = 3, b = 4L } });
+    }
+
+    [BatchSize(10)]
+    static void MultiExecSized(DbConnection connection, System.Collections.Generic.List<Row> rows)
+    {
+        // an explicit batch size: chunked (or sequential) on today's path
+        _ = connection.Execute("insert into t (id) values (@Id)", rows);
     }
 
     static void Lists(DbConnection connection, int[] ids, System.Collections.Generic.List<string> names)

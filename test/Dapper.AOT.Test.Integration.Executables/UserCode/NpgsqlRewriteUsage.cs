@@ -89,6 +89,30 @@ public class NpgsqlRewriteUsage : IExecutable<NpgsqlRewriteResult>
         var either = connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id <= @max order by id", new { max = 5 }, buffered: buffered);
         var unbuffered = $"{before}|{streamed}|{after}|{string.Join(",", asyncIds)}|{string.Join(",", either)}|{either is System.Collections.Generic.List<int>}";
 
-        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists, cancelled, unbuffered);
+        // multi-exec: one NpgsqlBatch for the whole list
+        var many = connection.Execute($"insert into {NpgsqlRewriteRow.TableName} (id, name) values (@Id, @Name)",
+            new System.Collections.Generic.List<NpgsqlRewriteRow> { new() { Id = 10, Name = "ten" }, new() { Id = 11, Name = "eleven" }, new() { Id = 12, Name = "twelve" } });
+        var manyStatements = connection.Execute(
+            $"update {NpgsqlRewriteRow.TableName} set note = @note where id = @id; update {NpgsqlRewriteRow.TableName} set name = upper(name) where id = @id",
+            new[] { new { id = 10, note = "a" }, new { id = 11, note = "b" } });
+        var manyAsync = connection.ExecuteAsync($"insert into {NpgsqlRewriteRow.TableName} (id, name) values (@Id, @Name)",
+            new[] { new NpgsqlRewriteRow { Id = 13, Name = "thirteen" } }).GetAwaiter().GetResult();
+        var none = connection.Execute($"insert into {NpgsqlRewriteRow.TableName} (id, name) values (@Id, @Name)", new NpgsqlRewriteRow[0]);
+        string atomic;
+        try
+        {
+            // the second item collides with id 10: nothing from this batch remains
+            connection.Execute($"insert into {NpgsqlRewriteRow.TableName} (id, name) values (@Id, @Name)",
+                new[] { new NpgsqlRewriteRow { Id = 14, Name = "fourteen" }, new NpgsqlRewriteRow { Id = 10, Name = "dup" } });
+            atomic = "no error";
+        }
+        catch (System.Data.Common.DbException ex) when (ex.SqlState == "23505")
+        {
+            atomic = "rolled back: " + connection.ExecuteScalar<int>($"select count(*) from {NpgsqlRewriteRow.TableName} where id = @id", new { id = 14 });
+        }
+        var names = string.Join(",", connection.Query<string>($"select name || ':' || coalesce(note, '') from {NpgsqlRewriteRow.TableName} where id between @lo and @hi order by id", new { lo = 10, hi = 14 }));
+        var multi = $"{many}|{manyStatements}|{manyAsync}|{none}|{atomic}|{names}";
+
+        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists, cancelled, unbuffered, multi);
     }
 }

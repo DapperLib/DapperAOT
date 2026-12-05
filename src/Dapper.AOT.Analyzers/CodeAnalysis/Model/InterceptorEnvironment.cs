@@ -31,12 +31,21 @@ internal sealed class InterceptorEnvironment : IEquatable<InterceptorEnvironment
     /// </summary>
     public bool NpgsqlRewrite { get; }
 
+    /// <summary>
+    /// <see cref="NpgsqlRewrite"/>, and the target's <c>DbConnection</c> has <c>CanCreateBatch</c> (net6+):
+    /// there, today's multi-exec already sends one <c>DbBatch</c> on Npgsql, so a list can go as
+    /// one <c>NpgsqlBatch</c> with the same all-or-nothing behaviour. Elsewhere today's path runs
+    /// one command per item, so multi-exec stays on it.
+    /// </summary>
+    public bool NpgsqlMultiExec { get; }
+
     public InterceptorEnvironment(bool allowUnsafe, string? assemblyName, bool hasInterceptsLocationAttribute,
         bool needsCommandPrep, string? baseCommandFactoryName, bool baseFactoryCanConstruct,
         in EquatableArray<SpecialDbCommandType> specialCommandTypes, ParamPlan systemObjectPlan,
         in EquatableArray<TypeHandlerRegistration> typeHandlers, bool targetsNativeAot = false,
-        bool npgsqlRewrite = false)
+        bool npgsqlRewrite = false, bool npgsqlMultiExec = false)
     {
+        NpgsqlMultiExec = npgsqlMultiExec;
         TargetsNativeAot = targetsNativeAot;
         NpgsqlRewrite = npgsqlRewrite;
         AllowUnsafe = allowUnsafe;
@@ -61,7 +70,8 @@ internal sealed class InterceptorEnvironment : IEquatable<InterceptorEnvironment
         && SystemObjectPlan.Equals(other.SystemObjectPlan)
         && TypeHandlers.Equals(other.TypeHandlers)
         && TargetsNativeAot == other.TargetsNativeAot
-        && NpgsqlRewrite == other.NpgsqlRewrite;
+        && NpgsqlRewrite == other.NpgsqlRewrite
+        && NpgsqlMultiExec == other.NpgsqlMultiExec;
 
     public override bool Equals(object? obj) => Equals(obj as InterceptorEnvironment);
     public override int GetHashCode()
