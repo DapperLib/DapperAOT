@@ -234,7 +234,7 @@ failing identically is not equivalence worth having. The position now:
 | case | what Npgsql does | does it matter? |
 | --- | --- | --- |
 | a statement after a top-level `;` starting with `@`, `:`, `$` or `E'` | treats that first character as preceded by itself (its `SemiColon` state leaves `ch` there), so `select 1; @a` is sent as `@a` with nothing bound | no: no valid statement starts that way, so the server rejects it either way |
-| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s \' @a'` (one literal to the server) is sent as `E'it''s \' $1'` with `a` bound | **yes: valid SQL silently changed.** Whether the server then errors or stores the altered literal is unconfirmed (needs a live server). Worth reporting upstream |
+| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s \' @a'` (one literal to the server) is sent as `E'it''s \' $1'` with `a` bound | **yes: valid SQL silently changed.** Confirmed against PostgreSQL 17.11: the server accepts it and an `INSERT` stores `it's ' $1`, where `psql` stores `it's ' @a`; a real placeholder after the literal goes unrewritten. Reported as npgsql#6788, fix proposed as npgsql#6789. Keep declining until a fixed Npgsql is the floor we support |
 
 One thing first suspected as a quirk is not one: straight after a quoted run there is no
 "previous character", so `$q$..$q$$t$` opens a second dollar quote. Npgsql and the server agree
