@@ -97,10 +97,8 @@ Npgsql `main`, 2026-12-05. Per-version differences across 6-10 are not checked �
 - output and return parameters (positional mode forbids them);
 - `CommandType.StoredProcedure` (Npgsql handles these itself);
 - deferred parameter maps (`?`, e.g. `DynamicParameters`) and `ICustomQueryParameter` members;
-- **list expansion (`in @ids`)**. The idiomatic PostgreSQL form is `= ANY($n)` with an array
-  parameter: one SQL shape instead of one per list size, which is a real plan-cache win. But it
-  changes the SQL vanilla sends, so it is a separate, opt-in step (phase 4) ❓ (in scope at all?
-  undecided);
+- `in @ids` *syntax*: see [List parameters](#list-parameters-in-ids) below. Enumerable members
+  themselves do **not** need to decline;
 - `{=literal}` tokens, until literal injection lands (tokens.md §3).
 
 ## Phases
@@ -115,20 +113,30 @@ Npgsql `main`, 2026-12-05. Per-version differences across 6-10 are not checked �
 - The factory's `GetCommand` swaps in the rewritten text under the type test. `AddParameters`
   emits unnamed parameters in `$n` order; a member referenced twice gets one parameter with its
   `$k` reused.
+- Enumerable members become one positional array parameter on the Npgsql arm, as vanilla does
+  there (see [List parameters](#list-parameters-in-ids)).
 - The cheap analyzer diagnostics come out of the same tokenizer: placeholder with no member,
   `$1` mixed with `@x`, `:name` versus `::cast` confusion, and unterminated
   string / dollar-quote / comment.
 - *Exit:* the existing PostgreSQL integration tests pass through generated code, and the
   differential corpus is clean.
 
-**Phase 2: multi-statement SQL through `NpgsqlBatch`.**
+**Phase 2: multi-statement SQL through `NpgsqlBatch`, on emitted bodies.**
 
-This is where the internals get rewritten. The recommendation is to make it **the first
-consumer of the emitted-bodies major** rather than repeat #84's factory approach. In an emitted
-body the batch is a few lines (`new NpgsqlBatch`, K commands, typed parameters), and the same
-body unlocks the rest of provider-specialization.md (`NpgsqlParameter<T>` with no boxing, a
-concrete `NpgsqlDataReader`, prepare). Batching on factories means doing it twice ❓ (decision
-pending).
+Decided (2026-12-05): this is where the internals get rewritten, as **the first consumer of the
+emitted-bodies major**, not a repeat of #84's factory approach. In an emitted body the batch is a
+few lines (`new NpgsqlBatch`, K commands, typed parameters), and the same body unlocks the rest of
+provider-specialization.md (`NpgsqlParameter<T>` with no boxing, a concrete `NpgsqlDataReader`,
+prepare). Batching on factories would mean doing it twice.
+
+**Emitted bodies ship behind a toggle**: opt-in at first, with the **stated goal of becoming
+opt-out** and then the default. The factory path stays as the fallback while the toggle exists,
+so both must stay green on the corpus. Flipping the default needs its own exit criteria, written
+down before the opt-in ships, so the flip is a measured decision rather than a drift. As a
+minimum: corpus parity with the factory path, no allocation or timing regression on the
+agnostic arm, and a release cycle as opt-in. The spelling (a `[module: ...]` attribute, an MSBuild
+property, or both) follows the declarative-config position in
+[typehandler-registration.md](typehandler-registration.md) ❓.
 
 To verify, not assume:
 
@@ -147,7 +155,49 @@ An opt-in build property turns every PostgreSQL call site that cannot be rewritt
 zero-parameter statements on a plain command: with the switch off they are sent raw, which is
 right for one statement; several statements must be split into a batch by us.
 
-**Phase 4 (optional, opt-in): `in @ids` becomes `= ANY($n)`.**
+**Phase 4: `in @ids` on PostgreSQL works.** See below.
+
+## List parameters (`in @ids`)
+
+Aim, decided 2026-12-05: **plug this gap.** It turns out to be a gap in vanilla's PostgreSQL
+story that Dapper.AOT inherits, rather than an AOT oversight. Verified against code:
+
+- **Dapper.AOT delegates enumerable members to vanilla.** The generator emits a call to
+  `SqlMapper.PackListParameters` (`DapperInterceptorGenerator.cs`, the `IsExpandable` arm), so
+  AOT behaves exactly like vanilla here, including clearing `CanPrepare`;
+- **vanilla does not expand lists on Npgsql.** `PackListParameters` checks
+  `FeatureSupport.Get(command.Connection).Arrays`, which is true when the connection's type name
+  is `NpgsqlConnection` (Dapper `FeatureSupport.cs`, as of `ec9d15a`). The whole list then becomes
+  **one array parameter** named `ids`, and the SQL text is left alone;
+- **so `where id in @ids` on a plain Npgsql connection becomes `in $1`, which is invalid SQL.**
+  PostgreSQL users have to write `= any(@ids)` today ❓ (the error is expected from the grammar;
+  pin it with an integration test before relying on it);
+- **and wrapped connections behave differently.** The check reads the connection's type name and
+  does not unwrap, so through MiniProfiler and similar wrappers, `FeatureSupport` returns
+  `Default` and the list *is* expanded to `in (@ids1, @ids2, ...)`, which works. The same code is
+  valid through a wrapper and invalid without one.
+
+Two consequences, in order:
+
+1. **Enumerable members do not block the positional rewrite (phase 1).** On the guarded Npgsql
+   arm the connection is an `NpgsqlConnection`, so vanilla's behaviour is a single array
+   parameter. That is a fixed shape, so it can be emitted directly as one positional parameter
+   and stays preparable, with no runtime call. This matches vanilla exactly. Outside the guard,
+   keep delegating to `PackListParameters`;
+2. **then make `in @ids` itself work (phase 4).** Rewrite `in @ids` to `= ANY($n)` and
+   `not in @ids` to `<> ALL($n)` on the Npgsql arm. This diverges from vanilla only where vanilla
+   fails, and gives one SQL shape whatever the list size, which is a plan-cache win. The
+   semantics need pinning by tests, not argument:
+   - empty list: `= ANY('{}')` is false and `<> ALL('{}')` is true, matching what vanilla's
+     expanded form gives through a wrapper ❓;
+   - lists containing null: `x not in (..., null)` and `x <> ALL(array[..., null])` should both
+     yield null ❓;
+   - the `in @ids unknown` suffix and the `?ids?` pseudo-positional form decline;
+   - `Settings.PadListExpansions` and `InListStringSplitCount` do not apply on this arm, because
+     vanilla does not reach them on Npgsql either.
+
+   Whether this lands as default or opt-in follows from how vanilla treats it. Vanilla never
+   produces working SQL here, so default-on is defensible ❓ (decide when phase 4 is reached).
 
 ## Stretch goal: query shape from the tokenizer
 
@@ -182,12 +232,15 @@ None of the above should wait for it.
 
 ## Exploration: how much of this is dialect-neutral?
 
+Decided (2026-12-05): **aim to share, and find out how far that gets us.** The tokenizer starts
+dialect-parameterised rather than PostgreSQL-only, and the probe below is the first measurement,
+not a gate.
+
 PostgreSQL, SQLite, MySQL and "general / unknown" SQL differ in capability and syntax, but there
 may be a useful **common core** that lets one tokenizer and recogniser serve several variants.
 The `SqlSyntax` enum already distinguishes `General`, `GeneralWithAtParameters`,
 `GeneralWithColonParameters`, `PostgreSql`, `MySql`, `Oracle` and `SQLite`, and today all of them
-get no analysis at all. Worth exploring before phase 1 hardens the tokenizer into
-PostgreSQL-only code.
+get no analysis at all.
 
 A likely shape: **one tokenizer, parameterised by a dialect descriptor** (a set of lexical
 feature flags) rather than a parser per dialect, layered as follows.
@@ -219,9 +272,11 @@ agrees on, and treat anything dialect-ambiguous as unknown, so the reliability f
 on a guess.
 
 The question to answer is whether the shared core is big enough to be worth the
-parameterisation, or whether the dialect switches end up everywhere. A cheap probe before
-committing: run the PostgreSQL tokenizer, with its PostgreSQL-only features switched off, over
-the SQLite SQL in our tests and in the Dapper suite, and see what breaks.
+parameterisation, or whether the dialect switches end up everywhere. First probe, early in phase
+1: run the tokenizer with its PostgreSQL-only features switched off over the SQLite SQL in our
+tests and in the Dapper suite, and record what breaks here. If the switches do end up
+everywhere, the fallback is a shared lexical core with dialect-specific statement and shape
+layers, a partial share rather than none.
 
 ## Caveats
 
@@ -233,10 +288,12 @@ the SQLite SQL in our tests and in the Dapper suite, and see what breaks.
 - **Error positions.** `PostgresException.Position` refers to the text actually sent, which was
   already Npgsql's rewritten text, so this is no worse than today. Worth a line in the docs.
 
-## Open decisions
+## Decisions (2026-12-05)
 
-- Is phase 2 where the emitted-bodies major is committed to, or does batching go onto the factory
-  shape first?
-- Is `in @ids` to `= ANY($n)` in scope at all, given that it changes the SQL vanilla sends?
-- Does the tokenizer start dialect-parameterised, or PostgreSQL-only with generalisation later?
-  The probe above should decide.
+- **Emitted bodies:** committed to in phase 2, behind a toggle that starts opt-in, with the
+  stated goal of becoming opt-out.
+- **Tokenizer:** aim to share across dialects from the start, and measure how far it gets.
+- **`in @ids`:** plug the gap. Enumerable members join the positional rewrite in phase 1, and
+  `in @ids` → `= ANY($n)` follows in phase 4.
+
+Still open: the toggle's spelling and its opt-out exit criteria; whether phase 4 is default-on.
