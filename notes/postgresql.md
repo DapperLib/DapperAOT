@@ -213,8 +213,8 @@ story that Dapper.AOT inherits, rather than an AOT oversight. Verified against c
   is `NpgsqlConnection` (Dapper `FeatureSupport.cs`, as of `ec9d15a`). The whole list then becomes
   **one array parameter** named `ids`, and the SQL text is left alone;
 - **so `where id in @ids` on a plain Npgsql connection becomes `in $1`, which is invalid SQL.**
-  PostgreSQL users have to write `= any(@ids)` today ❓ (the error is expected from the grammar;
-  pin it with an integration test before relying on it);
+  PostgreSQL users have to write `= any(@ids)` today. Pinned: `VanillaInListIsInvalidOnNpgsql`
+  gets `42601` (syntax error at `$1`);
 - **and wrapped connections behave differently.** The check reads the connection's type name and
   does not unwrap, so through MiniProfiler and similar wrappers, `FeatureSupport` returns
   `Default` and the list *is* expanded to `in (@ids1, @ids2, ...)`, which works. The same code is
@@ -232,15 +232,26 @@ Two consequences, in order:
    fails, and gives one SQL shape whatever the list size, which is a plan-cache win. The
    semantics need pinning by tests, not argument:
    - empty list: `= ANY('{}')` is false and `<> ALL('{}')` is true, matching what vanilla's
-     expanded form gives through a wrapper ❓;
-   - lists containing null: `x not in (..., null)` and `x <> ALL(array[..., null])` should both
-     yield null ❓;
+     expanded form gives through a wrapper (pinned against PostgreSQL);
+   - lists containing null: `x not in (..., null)` and `x <> ALL(array[..., null])` both yield
+     null, and `in` / `= ANY` agree too (pinned);
    - the `in @ids unknown` suffix and the `?ids?` pseudo-positional form decline;
    - `Settings.PadListExpansions` and `InListStringSplitCount` do not apply on this arm, because
      vanilla does not reach them on Npgsql either.
 
    Whether this lands as default or opt-in follows from how vanilla treats it. Vanilla never
-   produces working SQL here, so default-on is defensible ❓ (decide when phase 4 is reached).
+   produces working SQL here, so it is on wherever the rewrite is (`dapper.npgsql_rewrite`).
+
+   **Landed** (branch `pgsql/next`, ahead of the phase order, since it was small): both
+   consequences. A list member is one unnamed parameter, `Value = AsValue((object?)x)`, which is
+   vanilla's `SanitizeParameterValue` for a list. The rewriter takes per-name list flags; a
+   list placeholder right after `in` / `not in` (comments aside) is rewritten as above, and
+   anywhere else is a plain `$n`. `in @x unknown` declines (`UnsupportedListSyntax`). The
+   integration test compares every shape with vanilla's expanded SQL on the same rows.
+   Precedence: `IN` binds tighter than comparison operators, so `a = b in @x` now reads as
+   `a = b = any($1)`, which is a syntax error; vanilla's `in $1` was one already, so nothing that
+   worked changes meaning. Non-constant SQL still declines, so there `in @ids` still fails on
+   Npgsql, as with vanilla.
 
 ## Progress
 
@@ -395,7 +406,6 @@ before, so Npgsql resolves the same type. Everything else (nullables and referen
 unchanged. `.Clone()` of a typed parameter in a batch is covered end to end.
 
 **Next:**
-- enumerable members as one array parameter (`in @ids` stays declined until then);
 - cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
