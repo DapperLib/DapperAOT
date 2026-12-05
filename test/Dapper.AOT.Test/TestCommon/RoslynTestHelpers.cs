@@ -71,6 +71,11 @@ internal static class RoslynTestHelpers
 #pragma warning restore CS0618
                    MetadataReference.CreateFromFile(typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly.Location),
                    MetadataReference.CreateFromFile(typeof(OracleConnection).Assembly.Location),
+                   MetadataReference.CreateFromFile(typeof(Npgsql.NpgsqlConnection).Assembly.Location),
+#if NET48
+                   // Npgsql 8 targets netstandard2.0, so its DbCommand etc need the facade here
+                   MetadataReference.CreateFromFile(System.IO.Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "netstandard.dll")),
+#endif
                    MetadataReference.CreateFromFile(typeof(ValueTask<int>).Assembly.Location),
                    MetadataReference.CreateFromFile(typeof(Component).Assembly.Location),
                    MetadataReference.CreateFromFile(typeof(DapperAotExtensions).Assembly.Location),

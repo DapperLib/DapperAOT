@@ -46,6 +46,20 @@ public class InterceptorTests : GeneratorTestBase
         yield break;
     }
 
+    /// <summary>
+    /// Leading <c>// option: key=value</c> lines stand in for build properties / .globalconfig,
+    /// for inputs that test opt-in behaviour.
+    /// </summary>
+    private static Dictionary<string, string>? ReadGlobalOptions(string sourceText)
+    {
+        Dictionary<string, string>? options = null;
+        foreach (Match match in Regex.Matches(sourceText, @"^// option: ([^=\r\n]+)=([^\r\n]*)$", RegexOptions.Multiline))
+        {
+            (options ??= new())[match.Groups[1].Value.Trim()] = match.Groups[2].Value.Trim();
+        }
+        return options;
+    }
+
     [Theory, MemberData(nameof(GetFiles))]
     public void Test(string path)
     {
@@ -64,7 +78,7 @@ public class InterceptorTests : GeneratorTestBase
         var result = Execute<DapperInterceptorGenerator>(sourceText, sb, fileName: path, initializer: g =>
         {
             g.Log += message => Log(message);
-        });
+        }, globalOptions: ReadGlobalOptions(sourceText));
 
         var results = Assert.Single(result.Result.Results);
         string actualCode = results.GeneratedSources.Any() ? results.GeneratedSources.Single().SourceText?.ToString() ?? "" : "";

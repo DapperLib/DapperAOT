@@ -63,6 +63,13 @@ internal enum NpgsqlRewriteDecline
     /// </list>
     /// </summary>
     NpgsqlMisparse,
+    /// <summary>
+    /// Numbering in bound order, and a bound name the statement never references (it may appear
+    /// only in a comment or string, where Dapper's own detection still finds it).
+    /// </summary>
+    UnreferencedParameter,
+    /// <summary>Several statements, where only one is supported (generated code, before phase 2).</summary>
+    MultipleStatements,
 }
 
 /// <summary>
@@ -78,7 +85,36 @@ internal enum NpgsqlRewriteDecline
 /// </remarks>
 internal static class NpgsqlRewriter
 {
+    /// <summary>
+    /// Rewrites <paramref name="sql"/>, numbering placeholders as Npgsql would: by first
+    /// appearance, restarting in each statement.
+    /// </summary>
     public static bool TryRewrite(string sql, IReadOnlyList<string> boundNames,
+        out EquatableArray<RewrittenStatement> statements, out NpgsqlRewriteDecline decline)
+        => TryRewrite(sql, boundNames, numberInBoundOrder: false, out statements, out decline);
+
+    /// <summary>
+    /// Rewrites a single statement for generated code, numbering placeholders in the order of
+    /// <paramref name="boundNames"/> - the order a command factory adds its parameters - so that
+    /// <c>$k</c> is always the k-th parameter, whatever order the SQL mentions them in. Every
+    /// bound name must be referenced: a positional command sends every parameter it holds, and
+    /// one the SQL never mentions would differ from Npgsql's named path, which drops it.
+    /// </summary>
+    public static bool TryRewriteInBoundOrder(string sql, IReadOnlyList<string> boundNames,
+        out string text, out NpgsqlRewriteDecline decline)
+    {
+        text = "";
+        if (!TryRewrite(sql, boundNames, numberInBoundOrder: true, out var statements, out decline)) return false;
+        if (statements.Length != 1)
+        {
+            decline = NpgsqlRewriteDecline.MultipleStatements;
+            return false;
+        }
+        text = statements[0].Text;
+        return true;
+    }
+
+    private static bool TryRewrite(string sql, IReadOnlyList<string> boundNames, bool numberInBoundOrder,
         out EquatableArray<RewrittenStatement> statements, out NpgsqlRewriteDecline decline)
     {
         statements = default;
@@ -140,7 +176,7 @@ internal static class NpgsqlRewriter
                     if (!indexInStatement.TryGetValue(bound, out var k))
                     {
                         order.Add(bound);
-                        k = indexInStatement[bound] = order.Count;
+                        k = indexInStatement[bound] = numberInBoundOrder ? bound + 1 : order.Count;
                     }
                     text.Append('$').Append(k);
                     continue; // replaced; do not copy the original text
@@ -150,6 +186,7 @@ internal static class NpgsqlRewriter
                         decline = NpgsqlRewriteDecline.EmptyStatement;
                         return false;
                     }
+                    if (!TryComplete(order, boundNames.Count, numberInBoundOrder, out decline)) return false;
                     result.Add(new RewrittenStatement(text.ToString(), new EquatableArray<int>(order.ToArray())));
                     text.Clear();
                     order.Clear();
@@ -171,6 +208,7 @@ internal static class NpgsqlRewriter
         }
         if (statementStart < tokens.Length)
         {
+            if (!TryComplete(order, boundNames.Count, numberInBoundOrder, out decline)) return false;
             result.Add(new RewrittenStatement(text.ToString(), new EquatableArray<int>(order.ToArray())));
         }
         if (haveNative && haveNamed)
@@ -180,6 +218,22 @@ internal static class NpgsqlRewriter
         }
 
         statements = new EquatableArray<RewrittenStatement>(result.ToArray());
+        decline = NpgsqlRewriteDecline.None;
+        return true;
+    }
+
+    /// <summary>In bound order, a statement must reference every bound name; the order then is 0..n-1.</summary>
+    private static bool TryComplete(List<int> order, int boundCount, bool numberInBoundOrder, out NpgsqlRewriteDecline decline)
+    {
+        if (numberInBoundOrder)
+        {
+            if (order.Count != boundCount)
+            {
+                decline = NpgsqlRewriteDecline.UnreferencedParameter;
+                return false;
+            }
+            order.Sort();
+        }
         decline = NpgsqlRewriteDecline.None;
         return true;
     }

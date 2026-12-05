@@ -246,9 +246,55 @@ containing a backslash (it depends on `standard_conforming_strings`, which only 
 knows); an `E'...'` string with a backslash in any but the clear spellings; and the known Npgsql
 misparses above.
 
-**Next in phase 1:** wire the rewrite into the generator. That means a `SqlPlan` on the success
-state, a guarded `GetCommand`, and positional `AddParameters`, with enumerable members as one
-array parameter. Then the analyzer diagnostics from the same tokens, and the SQLite probe.
+**Phase 1, second slice (branch `pgsql/generator-wiring`, draft, stacked on the first):** the
+rewrite wired into the generator, opt-in.
+
+- **Toggle:** the global analyzer option `dapper.npgsql_rewrite = true` (`.globalconfig` /
+  `.editorconfig`). It also needs `Npgsql.NpgsqlBatch` to resolve (Npgsql 6+, by symbol). There is no
+  MSBuild property yet: the package ships no `CompilerVisibleProperty` props, so that spelling
+  waits on the declarative-config decision above.
+- **Shape:** a qualifying call-site's factory gets a `PositionalSql` constant. Its `GetCommand`
+  calls `base.GetCommand` and then, `if (cmd is NpgsqlCommand)`, swaps in the native text.
+  `AddParameters` names each parameter `positional ? "" : "name"` under the same test. One test,
+  on the command, decides both; a wrapped connection's command fails it and keeps today's named
+  path whole.
+- **Deviation from the plan above: numbered in bound order, not first appearance.** `$k` is
+  the k-th parameter the factory adds (`NpgsqlRewriter.TryRewriteInBoundOrder`), so
+  `AddParameters` keeps its order, and the index-based `UpdateParameters` stays valid. No
+  `ParamOrder` is needed, and the rewritten text is the only new key: it joins the interceptor
+  group key and the factory key, so sites share a factory only when their rewritten text is
+  identical. The cost of bound order: every bound name must be referenced, because a positional
+  command sends every parameter it holds. A member Dapper's regex finds only in a comment or
+  literal therefore declines (`UnreferencedParameter`).
+- **Declines in this slice**, beyond the rewriter's own list:
+  - non-`Text` command types;
+  - no parameters, or a deferred map;
+  - multi-exec (collection args);
+  - `[CacheCommand]`: reuse resets `CommandText` to the original;
+  - `IncludeLocation`: the `-- path#line` prefix;
+  - `GetRowParser`;
+  - members included per execution (`Include(...)`);
+  - expandable (`in @ids`) and `ICustomQueryParameter` members;
+  - non-input directions;
+  - more than one statement (phase 2).
+- **Tests:**
+  - `Interceptors/NpgsqlRewrite.input.cs` golden (option set by a leading `// option: k=v`
+    line, which the harness now reads), with rewritten and declined sites side by side. The test
+    compilation now references Npgsql, and every existing golden is unchanged by it.
+  - `RewritesInBoundOrder` / `DeclinesInBoundOrder`.
+  - In the fuzz loop, a bound-order differential: with each `$k` read as the name it binds, the
+    text must equal Npgsql's, and Npgsql must send exactly the bound set. A 1M soak (seed 7)
+    compared 80k inputs with no divergence.
+  - `Dapper.AOT.Test.Integration/NpgsqlRewriteTests`: generated code compiled and run against
+    PostgreSQL 15 (Testcontainers). Parameter order differs from SQL order, and an `@id` inside
+    a literal survives.
+
+**Next in phase 1:**
+- lift the cheap declines: `[CacheCommand]` (re-apply the swap on reuse) and `IncludeLocation`
+  (rewrite after the prefix);
+- enumerable members as one array parameter on the Npgsql arm;
+- the analyzer diagnostics from the same tokens;
+- the SQLite probe.
 
 ## Stretch goal: query shape from the tokenizer
 

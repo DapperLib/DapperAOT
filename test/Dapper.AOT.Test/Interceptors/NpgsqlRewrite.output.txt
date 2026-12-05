@@ -1,0 +1,4 @@
+Generator produced 1 diagnostics:
+
+Hidden DAP000  L1 C1
+Dapper.AOT handled 11 of 11 enabled call-sites (0 unsupported API, 0 refused with diagnostics, 0 skipped silently) using 10 interceptors, 10 commands and 1 readers

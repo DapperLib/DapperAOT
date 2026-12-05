@@ -24,12 +24,21 @@ internal sealed class InterceptorEnvironment : IEquatable<InterceptorEnvironment
     /// </summary>
     public bool TargetsNativeAot { get; }
 
+    /// <summary>
+    /// Opted in to build-time Npgsql rewriting, <b>and</b> the compilation references an Npgsql
+    /// with batching (6.0+), whose raw-SQL mode is what the rewrite relies on. Found by symbol,
+    /// never by package version.
+    /// </summary>
+    public bool NpgsqlRewrite { get; }
+
     public InterceptorEnvironment(bool allowUnsafe, string? assemblyName, bool hasInterceptsLocationAttribute,
         bool needsCommandPrep, string? baseCommandFactoryName, bool baseFactoryCanConstruct,
         in EquatableArray<SpecialDbCommandType> specialCommandTypes, ParamPlan systemObjectPlan,
-        in EquatableArray<TypeHandlerRegistration> typeHandlers, bool targetsNativeAot = false)
+        in EquatableArray<TypeHandlerRegistration> typeHandlers, bool targetsNativeAot = false,
+        bool npgsqlRewrite = false)
     {
         TargetsNativeAot = targetsNativeAot;
+        NpgsqlRewrite = npgsqlRewrite;
         AllowUnsafe = allowUnsafe;
         AssemblyName = assemblyName;
         HasInterceptsLocationAttribute = hasInterceptsLocationAttribute;
@@ -51,7 +60,8 @@ internal sealed class InterceptorEnvironment : IEquatable<InterceptorEnvironment
         && SpecialCommandTypes.Equals(other.SpecialCommandTypes)
         && SystemObjectPlan.Equals(other.SystemObjectPlan)
         && TypeHandlers.Equals(other.TypeHandlers)
-        && TargetsNativeAot == other.TargetsNativeAot;
+        && TargetsNativeAot == other.TargetsNativeAot
+        && NpgsqlRewrite == other.NpgsqlRewrite;
 
     public override bool Equals(object? obj) => Equals(obj as InterceptorEnvironment);
     public override int GetHashCode()
