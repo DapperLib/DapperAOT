@@ -244,7 +244,7 @@ Two consequences, in order:
 
 ## Progress
 
-**Phase 1, first slice (branch `pgsql/tokenizer`, draft):** the tokenizer and the rewrite as a
+**Phase 1, first slice (all of phase 1 so far is one draft tranche, #243, on branch `pgsql/tokenizer`):** the tokenizer and the rewrite as a
 pure function, not yet wired into the generator.
 
 - `SqlAnalysis/Lexing/SqlTokenizer.cs`: one lexer, with `SqlDialect` switching the differences.
@@ -289,7 +289,7 @@ containing a backslash (it depends on `standard_conforming_strings`, which only 
 knows); an `E'...'` string with a backslash in any but the clear spellings; and the known Npgsql
 misparses above.
 
-**Phase 1, second slice (branch `pgsql/generator-wiring`, draft, stacked on the first):** the
+**Phase 1, second slice:** the
 rewrite wired into the generator, opt-in.
 
 - **Toggle:** the global analyzer option `dapper.npgsql_rewrite = true` (`.globalconfig` /
@@ -332,8 +332,7 @@ rewrite wired into the generator, opt-in.
     PostgreSQL 15 (Testcontainers). Parameter order differs from SQL order, and an `@id` inside
     a literal survives.
 
-**Third slice: the emitted Npgsql arm.** Branch `pgsql/npgsql-arm`, draft, stacked on the
-second. It replaces the second slice's factory override, per the direction under phase 2. Each
+**Third slice: the emitted Npgsql arm.** It replaces the second slice's factory override, per the direction under phase 2. Each
 qualifying interceptor starts with
 `if (cnn is NpgsqlConnection npgsql && transaction is null or NpgsqlTransaction) return NpgsqlHelpers.X(CommandFactoryN.CreateNpgsql(npgsql, transaction, commandTimeout, param), ...);`,
 followed by today's call, unchanged.
