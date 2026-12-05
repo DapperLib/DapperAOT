@@ -391,7 +391,16 @@ followed by today's call, unchanged.
 - enumerable members as one array parameter (`in @ids` stays declined until then);
 - cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
-- the analyzer diagnostics from the tokens, and the SQLite probe.
+- the analyzer diagnostics from the tokens, and the SQLite probe.
+- **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how
+  the provider is indicated (a statically known connection type, `[SqlSyntax]`,
+  `dapper.sqlsyntax` / `<Dapper_SqlSyntax>`; today all in `docs/sqlsyntax.md`, the natural
+  starting point to split); and what is specific to that database. SQL Server: the rich TSQL
+  analyzers. PostgreSQL: the native `$n` rewrite and `NpgsqlBatch`, how to enable them
+  (`dapper.npgsql_rewrite`), and **real benchmark data** for why it should be preferred:
+  throughput and allocations, rewritten versus named, one statement and several.
+  `test/UsageBenchmark` already references BenchmarkDotNet, Npgsql and Testcontainers.PostgreSql,
+  so the harness exists; numbers come from a real run, not estimates.
 
 ## Stretch goal: query shape from the tokenizer
 
