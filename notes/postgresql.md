@@ -405,8 +405,13 @@ before, so Npgsql resolves the same type. Everything else (nullables and referen
 `DBNull` and size handling lives in `AsValue` / `SetValueWithDefaultSize`; enums; handlers) is
 unchanged. `.Clone()` of a typed parameter in a batch is covered end to end.
 
+**Cancellation members.** A `CancellationToken` member is not a parameter. The factory gets a
+static `GetNpgsqlCancellation(args)` (today's `GetCancellationToken`, without an instance), and
+the async arm passes it; an explicit token that can cancel would win, as in today's
+`Command<T>`. Checked end to end: a `pg_sleep(10)` is cancelled at 200 ms.
+
 **Next:**
-- cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
+- `[RowCount]` members; unbuffered queries; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
 - **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how

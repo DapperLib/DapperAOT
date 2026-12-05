@@ -49,6 +49,22 @@ public class NpgsqlRewriteUsage : IExecutable<NpgsqlRewriteResult>
             Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where name not in @names order by id", new { names = new System.Collections.Generic.List<string?> { "fourth", null } })),
             Ids(connection.Query<int>($"select id from {NpgsqlRewriteRow.TableName} where id = any(@ids) order by id", new { ids = new[] { 5 } })));
 
-        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists);
+        // a CancellationToken member cancels the async call, as on today's path
+        string cancelled;
+        using (var cts = new System.Threading.CancellationTokenSource(200))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                connection.ExecuteAsync("select pg_sleep(@seconds)", new { seconds = 10, cancellationToken = cts.Token }).GetAwaiter().GetResult();
+                cancelled = "not cancelled";
+            }
+            catch (System.OperationCanceledException)
+            {
+                cancelled = watch.Elapsed.TotalSeconds < 5 ? "cancelled" : "cancelled late";
+            }
+        }
+
+        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed, lists, cancelled);
     }
 }

@@ -102,7 +102,8 @@ public sealed partial class DapperInterceptorGenerator
         foreach (var member in plan.Members)
         {
             if (!member.IsMapped) continue;
-            if (member.IsCancellation || member.IsRowCount) return null; // not yet carried by the arm
+            if (member.IsCancellation) continue; // not a parameter: see GetNpgsqlCancellation
+            if (member.IsRowCount) return null; // not yet carried by the arm
             if (!SqlTools.IncludeParameter(map, member.CodeName, out var test)) continue;
 
             if (test // decided per execution
@@ -227,6 +228,23 @@ public sealed partial class DapperInterceptorGenerator
         }
         sb.Outdent().NewLine();
 
+        if (FindCancellationMember(type) is { } cancellation)
+        {
+            // as today's GetCancellationToken override, without needing a factory instance
+            sb.NewLine().Append("internal static global::System.Threading.CancellationToken GetNpgsqlCancellation(")
+                .Append(declaredType).Append(" args)").Indent().NewLine();
+            if (type.IsAnonymous)
+            {
+                sb.Append("var typed = Cast(args, ").Append(type.ShapeLambda).Append("); // expected shape").NewLine()
+                    .Append("return typed.").Append(cancellation.CodeName).Append(";");
+            }
+            else
+            {
+                sb.Append("return args.").Append(cancellation.CodeName).Append(";");
+            }
+            sb.Outdent().NewLine();
+        }
+
         static void WriteParameterAdds(CodeWriter sb, in RewrittenStatement statement, bool[] added)
         {
             foreach (var index in statement.Parameters) // $1, $2, ... in order
@@ -242,6 +260,16 @@ public sealed partial class DapperInterceptorGenerator
     /// <summary>
     /// The interceptor's Npgsql arm, ahead of today's call; same arguments, same result.
     /// </summary>
+    /// <summary>The member that supplies the cancellation token, as today's <c>GetCancellationToken</c> picks it.</summary>
+    private static ParamMember? FindCancellationMember(ParamPlan plan)
+    {
+        foreach (var member in plan.Members)
+        {
+            if (member.IsMapped && member.IsCancellation) return member;
+        }
+        return null;
+    }
+
     private static void WriteNpgsqlArm(CodeWriter sb, InterceptedMethod method, RowPlan? resultPlan, OperationFlags flags,
         ParamPlan parameterType, in EquatableArray<MethodParam> methodParameters, in RowReaderState readers,
         int factoryIndex, AdditionalCommandState? additionalCommandState)
@@ -281,18 +309,11 @@ public sealed partial class DapperInterceptorGenerator
             sb.Append("<").Append(resultPlan?.TypeName).Append(">");
         }
 
+        var args = parameterType.IsAnonymous ? "param" : "(" + parameterType.TypeName + ")param!";
         sb.Append("(CommandFactory").Append(factoryIndex).Append(".CreateNpgsql(npgsql, ")
             .Append(hasTransaction ? "transaction" : "null").Append(", ")
-            .Append(HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null").Append(", ");
-        if (parameterType.IsAnonymous)
-        {
-            sb.Append("param");
-        }
-        else
-        {
-            sb.Append("(").Append(parameterType.TypeName).Append(")param!");
-        }
-        sb.Append(")");
+            .Append(HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null").Append(", ")
+            .Append(args).Append(")");
 
         if (flags.HasAny(OperationFlags.Query))
         {
@@ -300,7 +321,18 @@ public sealed partial class DapperInterceptorGenerator
         }
         if (isAsync)
         {
-            sb.Append(", ").Append(HasParam(methodParameters, "cancellationToken") ? "cancellationToken" : "default");
+            // as today: an explicit token that can cancel wins, else the args' own token member
+            bool explicitToken = HasParam(methodParameters, "cancellationToken");
+            sb.Append(", ");
+            if (FindCancellationMember(parameterType) is not null)
+            {
+                if (explicitToken) sb.Append("cancellationToken.CanBeCanceled ? cancellationToken : ");
+                sb.Append("CommandFactory").Append(factoryIndex).Append(".GetNpgsqlCancellation(").Append(args).Append(")");
+            }
+            else
+            {
+                sb.Append(explicitToken ? "cancellationToken" : "default");
+            }
         }
         if (flags.HasAny(OperationFlags.Query) && !flags.HasAny(OperationFlags.SingleRow) && additionalCommandState is { HasRowCountHint: true })
         {

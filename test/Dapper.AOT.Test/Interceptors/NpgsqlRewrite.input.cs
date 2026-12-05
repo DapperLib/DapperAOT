@@ -25,6 +25,10 @@ public static class Foo
         _ = connection.ExecuteScalar<int>("select count(*) from customers where name = @name", new { name });
         _ = await connection.ExecuteScalarAsync("select max(id) from customers where name = @name", new { name });
         _ = await connection.ExecuteAsync("delete from customers where id = @ID", new { id });
+
+        // a CancellationToken member is not a parameter: it cancels the async call, as today
+        _ = await connection.ExecuteAsync("delete from customers where id = @id", new { id, cancellationToken });
+        _ = connection.Execute("delete from customers where name = @name", new { name, cancellationToken });
     }
 
     static async Task Batch(DbConnection connection, int id, string name)

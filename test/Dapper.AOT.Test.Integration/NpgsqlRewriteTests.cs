@@ -68,6 +68,9 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
             Ids($"select id from {t} where id = any(array[5]) order by id"));
         Assert.Equal("4||4,5|4||5", expanded); // and pin what that is
         Assert.Equal(expanded, result.Lists);
+
+        Assert.Contains("GetNpgsqlCancellation(param)", GeneratedCode);
+        Assert.Equal("cancelled", result.Cancelled);
     }
 
     [Fact]
