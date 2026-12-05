@@ -34,6 +34,7 @@ build time. See [type-vs-generic.md](type-vs-generic.md).
 | [typehandler-registration.md](typehandler-registration.md) | type handlers: why the shipped attribute never worked, and the declarative route taken instead |
 | [dynamicparameters-design.md](dynamicparameters-design.md) | phase 3 item 1: delegate to the bag's own vanilla protocol; needs a small Dapper-side API |
 | [provider-specialization.md](provider-specialization.md) | a performance direction: emit against the concrete provider the consumer already references, rather than the agnostic ADO.NET surface |
+| [postgresql.md](postgresql.md) | a direction: rewrite `@name` SQL to native `$n` form (and split multi-statement SQL into `NpgsqlBatch`) at build time, plus a dialect-shared tokenizer |
 | [generator-audit.md](generator-audit.md) | **fix-first gate**: the capture model snapshots Roslyn symbols/nodes — retention + cache defeat |
 
 ## Scope: the public API, by observable behavior
