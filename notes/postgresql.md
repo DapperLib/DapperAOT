@@ -391,7 +391,7 @@ followed by today's call, unchanged.
 - enumerable members as one array parameter (`in @ids` stays declined until then);
 - cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
-- the analyzer diagnostics from the tokens, and the SQLite probe.
+- the analyzer diagnostics from the tokens, and the SQLite probe.
 - **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how
   the provider is indicated (a statically known connection type, `[SqlSyntax]`,
   `dapper.sqlsyntax` / `<Dapper_SqlSyntax>`; today all in `docs/sqlsyntax.md`, the natural
