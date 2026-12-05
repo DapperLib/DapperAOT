@@ -248,6 +248,105 @@ public class RowFactory<T> : RowFactory
     }
 
     /// <summary>
+    /// Reads the first row returned
+    /// </summary>
+    public T ReadFirst(DbDataReader reader)
+        => ReadSingleRow(reader, OneRowFlags.ThrowIfNone)!;
+
+    /// <summary>
+    /// Reads exactly one row
+    /// </summary>
+    public T ReadSingle(DbDataReader reader)
+        => ReadSingleRow(reader, OneRowFlags.ThrowIfNone | OneRowFlags.ThrowIfMultiple)!;
+
+    /// <summary>
+    /// Reads the first row, if any are returned
+    /// </summary>
+    public T? ReadFirstOrDefault(DbDataReader reader)
+        => ReadSingleRow(reader, OneRowFlags.None);
+
+    /// <summary>
+    /// Reads at most one row
+    /// </summary>
+    public T? ReadSingleOrDefault(DbDataReader reader)
+        => ReadSingleRow(reader, OneRowFlags.ThrowIfMultiple);
+
+    private T? ReadSingleRow(DbDataReader reader, OneRowFlags flags)
+    {
+        T? result = default;
+        if (reader.Read())
+        {
+            result = Read(reader);
+
+            if (reader.Read())
+            {
+                if ((flags & OneRowFlags.ThrowIfMultiple) != 0)
+                {
+                    CommandUtils.ThrowMultiple();
+                }
+                while (reader.Read()) { }
+            }
+        }
+        else if ((flags & OneRowFlags.ThrowIfNone) != 0)
+        {
+            CommandUtils.ThrowNone();
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Reads every remaining row of the current result, tokenizing the columns once
+    /// </summary>
+    public List<T> ReadBuffered(DbDataReader reader, int rowCountHint = 0)
+    {
+        if (!reader.Read()) return [];
+
+        int[]? lease = null;
+        var readWriteTokens = reader.FieldCount <= MAX_STACK_TOKENS
+            ? CommandUtils.UnsafeSlice(stackalloc int[MAX_STACK_TOKENS], reader.FieldCount)
+            : Lease(reader.FieldCount, ref lease);
+
+        var tokenState = Tokenize(reader, readWriteTokens, 0);
+        var results = GetRowBuffer<T>(rowCountHint);
+        ReadOnlySpan<int> readOnlyTokens = readWriteTokens; // avoid multiple conversions
+        do
+        {
+            results.Add(Read(reader, readOnlyTokens, 0, tokenState));
+        }
+        while (reader.Read());
+
+        if (lease is not null) ArrayPool<int>.Shared.Return(lease);
+        return results;
+    }
+
+    /// <summary>
+    /// Reads every remaining row of the current result, tokenizing the columns once
+    /// </summary>
+    public async Task<List<T>> ReadBufferedAsync(DbDataReader reader, int rowCountHint = 0, CancellationToken cancellationToken = default)
+    {
+        if (!await reader.ReadAsync(cancellationToken)) return [];
+
+        int fieldCount = reader.FieldCount;
+        int[]? lease = null;
+        Lease(fieldCount, ref lease); // tokens must outlive the awaits, so: an array, not the stack
+        try
+        {
+            var tokenState = Tokenize(reader, new Span<int>(lease, 0, fieldCount), 0);
+            var results = GetRowBuffer<T>(rowCountHint);
+            do
+            {
+                results.Add(Read(reader, new ReadOnlySpan<int>(lease, 0, fieldCount), 0, tokenState));
+            }
+            while (await reader.ReadAsync(cancellationToken));
+            return results;
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(lease!);
+        }
+    }
+
+    /// <summary>
     /// Gets the row parser for a specific row on a data reader. This allows for type switching every row based on, for example, a TypeId column.
     /// You could return a collection of the base type but have each more specific.
     /// </summary>

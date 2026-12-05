@@ -75,6 +75,8 @@ internal static class RoslynTestHelpers
 #if NET48
                    // Npgsql 8 targets netstandard2.0, so its DbCommand etc need the facade here
                    MetadataReference.CreateFromFile(System.IO.Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "netstandard.dll")),
+                   // ...and its readers implement IDbColumnSchemaGenerator, reached through the System.Data.Common facade
+                   MetadataReference.CreateFromFile(System.IO.Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "System.Data.Common.dll")),
 #endif
                    MetadataReference.CreateFromFile(typeof(ValueTask<int>).Assembly.Location),
                    MetadataReference.CreateFromFile(typeof(Component).Assembly.Location),

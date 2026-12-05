@@ -65,6 +65,11 @@ namespace Dapper.CodeAnalysis.Writers
             {
                 _codeWriter.NewLine().Append(Resources.ReadString("Dapper.InGeneration.VanillaTypeHandler.cs"));
             }
+
+            if (includedGenerations.HasAny(IncludedGeneration.NpgsqlHelpers))
+            {
+                _codeWriter.NewLine().Append(Resources.ReadString("Dapper.InGeneration.NpgsqlHelpers.cs"));
+            }
         }
 
         void WriteInterceptsLocationAttribute()

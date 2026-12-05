@@ -35,13 +35,20 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         var result = ExecuteInterceptedUserCode<NpgsqlRewriteUsage, NpgsqlRewriteResult>(DbConnection,
             new Dictionary<string, string> { ["dapper.npgsql_rewrite"] = "true" });
 
-        // the generated code really is the native form: numbered in parameter order, literals untouched
-        Assert.Contains("values ($2, $1, 'it''s @id: ' || $1)", GeneratedCode);
-        Assert.Contains("where name = $2 and id = $1::int and $1 > 0 -- not @name", GeneratedCode);
+        // the generated code really takes the Npgsql arm, with native SQL
+        Assert.Contains("global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(", GeneratedCode);
+        Assert.Contains("\"insert into npgsqlRewriteRow (id, name, note) values ($1, $2, 'it''s @id: ' || $2)\"", GeneratedCode);
+        Assert.Contains("\"select id, name, note from npgsqlRewriteRow where name = $1 and id = $2::int and $2 > 0 -- not @name\"", GeneratedCode);
+        Assert.Contains("new global::Npgsql.NpgsqlBatchCommand(\"update npgsqlRewriteRow set note = 'batched' where id = $1\")", GeneratedCode);
 
         Assert.Equal(1, result.Inserted);
         Assert.Equal(4, result.Row.Id);
         Assert.Equal("fourth", result.Row.Name);
         Assert.Equal("it's @id: fourth", result.Row.Note);
+        Assert.Equal(2, result.BatchAffected); // insert + update, summed as today
+        Assert.Equal(2, result.Count);
+        Assert.Null(result.Missing);
+        Assert.Equal("FIFTH", result.AsyncName);
+        Assert.Equal(2, result.AsyncCount);
     }
 }

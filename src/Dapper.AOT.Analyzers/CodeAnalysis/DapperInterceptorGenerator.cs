@@ -582,10 +582,10 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         var factories = new CommandFactoryState(env.SystemObjectPlan);
         var readers = new RowReaderState();
 
-        foreach (var grp in ctx.Nodes.OfType<SuccessSourceState>().Where(x => !x.Flags.HasAny(OperationFlags.DoNotGenerate)).GroupBy(x => x.Group(TryGetPositionalSql(x, env)), CommonComparer.Instance))
+        foreach (var grp in ctx.Nodes.OfType<SuccessSourceState>().Where(x => !x.Flags.HasAny(OperationFlags.DoNotGenerate)).GroupBy(x => x.Group(TryGetNpgsqlPlan(x, env)), CommonComparer.Instance))
         {
             // first, try to resolve the helper method that we're going to use for this
-            var (flags, method, parameterPlan, parameterMap, _, additionalCommandState, positionalSql) = grp.Key;
+            var (flags, method, parameterPlan, parameterMap, _, additionalCommandState, npgsql) = grp.Key;
             const bool useUnsafe = false;
             int usageCount = 0;
 
@@ -697,7 +697,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
             else if (!TryWriteMultiExecImplementation(sb, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, fixedSql, additionalCommandState))
             {
-                WriteSingleImplementation(sb, method, resultPlan, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, readers, fixedSql, additionalCommandState, positionalSql);
+                WriteSingleImplementation(sb, method, resultPlan, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, readers, fixedSql, additionalCommandState, npgsql);
             }
 
             sb.Outdent().NewLine().NewLine();
@@ -755,7 +755,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
         foreach (var tuple in factories)
         {
-            WriteCommandFactory(ctx, baseCommandFactory, sb, tuple.Plan, tuple.Index, tuple.Map, tuple.CacheCount, tuple.AdditionalCommandState, tuple.PositionalSql);
+            WriteCommandFactory(ctx, baseCommandFactory, sb, tuple.Plan, tuple.Index, tuple.Map, tuple.CacheCount, tuple.AdditionalCommandState, tuple.Npgsql);
         }
 
         // last, because only now do we know which registrations the emitted code actually reached
@@ -811,7 +811,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             .Append(".GetRowParser(reader, startIndex, length, returnNullIfFirstMissing);").NewLine();
     }
 
-    private static void WriteCommandFactory(in GenerateState ctx, string baseFactory, CodeWriter sb, ParamPlan type, int index, string map, int cacheCount, AdditionalCommandState? additionalCommandState, string? positionalSql = null)
+    private static void WriteCommandFactory(in GenerateState ctx, string baseFactory, CodeWriter sb, ParamPlan type, int index, string map, int cacheCount, AdditionalCommandState? additionalCommandState, NpgsqlPlan? npgsql = null)
     {
         var declaredType = type.DeclaredType;
         sb.Append("private ").Append(cacheCount <= 1 ? "sealed" : "abstract").Append(" class CommandFactory").Append(index).Append(" : ")
@@ -844,13 +844,6 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 break;
         }
 
-        if (positionalSql is not null)
-        {
-            sb.Append("// the same SQL with native $n placeholders, which Npgsql sends as-is; any other command").NewLine()
-              .Append("// (including a wrapped Npgsql connection's) gets the original text and named parameters").NewLine()
-              .Append("private const string PositionalSql = ").AppendVerbatimLiteral(positionalSql).Append(";").NewLine().NewLine();
-        }
-
         if (type.IsCancellationTokenType)
         {
             sb.Append("public override global::System.Threading.CancellationToken GetCancellationToken(").Append(declaredType).Append(" args) => args;").NewLine();
@@ -867,7 +860,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             sb.Outdent().NewLine().NewLine();
             return;
         }
-        var flags = positionalSql is null ? WriteArgsFlags.None : WriteArgsFlags.Positional;
+        var flags = WriteArgsFlags.None;
         if (string.IsNullOrWhiteSpace(map))
         {
             flags = WriteArgsFlags.CanPrepare;
@@ -968,15 +961,13 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         else if (additionalCommandState is not null && additionalCommandState.HasCommandProperties)
         {
             WriteGetCommandHeader(sb, declaredType).Indent().NewLine().Append("var cmd = base.GetCommand(connection, sql, commandType, args);");
-            if (positionalSql is not null) WritePositionalSwitch(sb);
             WriteCommandProperties(ctx, sb, "cmd", additionalCommandState.CommandProperties);
             sb.NewLine().Append("return cmd;").Outdent();
         }
-        else if (positionalSql is not null)
+
+        if (npgsql is not null)
         {
-            WriteGetCommandHeader(sb, declaredType).Indent().NewLine().Append("var cmd = base.GetCommand(connection, sql, commandType, args);");
-            WritePositionalSwitch(sb);
-            sb.NewLine().Append("return cmd;").Outdent();
+            WriteNpgsqlBuilder(in ctx, sb, type, map, npgsql);
         }
 
         sb.Outdent().NewLine().NewLine();
@@ -1486,8 +1477,6 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         NeedsRowCount = 1 << 2,
         CanPrepare = 1 << 3,
         HasCancellation = 1 << 4,
-        /// <summary>The factory has an Npgsql positional form: leave parameters unnamed there.</summary>
-        Positional = 1 << 5,
     }
 
     enum WriteArgsMode
@@ -1598,12 +1587,6 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 {
                     sb.Append("global::System.Data.Common.DbParameter p;").NewLine();
                 }
-                if (mode == WriteArgsMode.Add && (flags & WriteArgsFlags.Positional) != 0)
-                {
-                    // $k is the k-th parameter, so the order below is the contract; unnamed
-                    // parameters are what put Npgsql in raw mode
-                    sb.Append("var positional = cmd.Command is ").Append(NpgsqlCommandType).Append(";").NewLine();
-                }
                 first = false;
             }
             else if (mode == WriteArgsMode.Add)
@@ -1661,74 +1644,8 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                         break;
                     }
                     sb.Append("p = cmd.CreateParameter();").NewLine();
-                    if ((flags & WriteArgsFlags.Positional) != 0)
-                    {
-                        sb.Append("p.ParameterName = positional ? \"\" : ").AppendVerbatimLiteral(member.DbName).Append(";").NewLine();
-                    }
-                    else
-                    {
-                        sb.Append("p.ParameterName = ").AppendVerbatimLiteral(member.DbName).Append(";").NewLine();
-                    }
-
-                    if (member.IsDbString)
-                    {
-                        ctx.GeneratorContext.IncludeGenerationType(IncludedGeneration.DbStringHelpers);
-
-                        sb.Append("global::Dapper.Aot.Generated.DbStringHelpers.ConfigureDbStringDbParameter(p, ")
-                          .Append(source).Append(".").Append(member.DbName).Append(");").NewLine();
-
-                        sb.Append("ps.Add(p);").NewLine(); // dont forget to add parameter to command parameters collection
-                        break;
-                    }
-
-                    bool useSetValueWithDefaultSize = member.UseSetValueWithDefaultSize;
-                    if (member.HasDbType)
-                    {
-                        sb.Append("p.DbType = global::System.Data.DbType.").Append(member.DbTypeName).Append(";").NewLine();
-                    }
-                    else
-                    {
-                        // prepare requires all args to have a type (it also requires all
-                        // string/binary args to have a size, but: we've set that)
-                        flags &= ~WriteArgsFlags.CanPrepare;
-                    }
-                    AppendDbParameterSetting(sb, "Size", member.EffectiveSize);
-                    AppendDbParameterSetting(sb, "Precision", member.Precision);
-                    AppendDbParameterSetting(sb, "Scale", member.Scale);
-
-                    sb.Append("p.Direction = global::System.Data.ParameterDirection.").Append(direction switch
-                    {
-                        ParameterDirection.Input => nameof(ParameterDirection.Input),
-                        ParameterDirection.InputOutput => nameof(ParameterDirection.InputOutput),
-                        ParameterDirection.Output => nameof(ParameterDirection.Output),
-                        ParameterDirection.ReturnValue => nameof(ParameterDirection.ReturnValue),
-                        _ => direction.ToString(),
-                    }).Append(";").NewLine();
-                    // the actual value expression
-                    switch (direction)
-                    {
-                        case ParameterDirection.Input:
-                        case ParameterDirection.InputOutput:
-                            if (hasHandler)
-                            {
-                                // the handler owns the conversion *and* any type/size it needs, so
-                                // the command's parameter shape is no longer statically known
-                                flags &= ~WriteArgsFlags.CanPrepare;
-                                WriteTypeHandlerSet(sb, in member, handler, "p", source);
-                            }
-                            else if (useSetValueWithDefaultSize)
-                            {
-                                sb.Append("SetValueWithDefaultSize(p, ").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
-                            }
-                            else
-                            {
-                                sb.Append("p.Value = ").Append("AsValue(").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
-                            }
-                            break;
-                        default:
-                            sb.Append("p.Value = global::System.DBNull.Value;").NewLine();
-                            break;
-                    }
+                    sb.Append("p.ParameterName = ").AppendVerbatimLiteral(member.DbName).Append(";").NewLine();
+                    WriteParameterBody(in ctx, sb, in member, source, hasHandler, handler, ref flags);
                     sb.Append("ps.Add(p);").NewLine();
 
                     switch (direction)
@@ -1815,6 +1732,76 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
     /// Bind a value through its registered type-handler; null goes to <c>SetNullValue</c> so that a
     /// handler over a struct is never handed a null it cannot express.
     /// </summary>
+
+    /// <summary>
+    /// Configures an already-created parameter <c>p</c> for <paramref name="member"/>: type, size,
+    /// direction and value (including type handlers and <c>DbString</c>). Shared by the named
+    /// <c>AddParameters</c> and the Npgsql command builder, so both convert values identically.
+    /// </summary>
+    private static void WriteParameterBody(in GenerateState ctx, CodeWriter sb, in ParamMember member, string source,
+        bool hasHandler, string handler, ref WriteArgsFlags flags)
+    {
+        var direction = member.Direction;
+        if (member.IsDbString)
+        {
+            ctx.GeneratorContext.IncludeGenerationType(IncludedGeneration.DbStringHelpers);
+
+            sb.Append("global::Dapper.Aot.Generated.DbStringHelpers.ConfigureDbStringDbParameter(p, ")
+              .Append(source).Append(".").Append(member.DbName).Append(");").NewLine();
+
+            return;
+        }
+
+        bool useSetValueWithDefaultSize = member.UseSetValueWithDefaultSize;
+        if (member.HasDbType)
+        {
+            sb.Append("p.DbType = global::System.Data.DbType.").Append(member.DbTypeName).Append(";").NewLine();
+        }
+        else
+        {
+            // prepare requires all args to have a type (it also requires all
+            // string/binary args to have a size, but: we've set that)
+            flags &= ~WriteArgsFlags.CanPrepare;
+        }
+        AppendDbParameterSetting(sb, "Size", member.EffectiveSize);
+        AppendDbParameterSetting(sb, "Precision", member.Precision);
+        AppendDbParameterSetting(sb, "Scale", member.Scale);
+
+        sb.Append("p.Direction = global::System.Data.ParameterDirection.").Append(direction switch
+        {
+            ParameterDirection.Input => nameof(ParameterDirection.Input),
+            ParameterDirection.InputOutput => nameof(ParameterDirection.InputOutput),
+            ParameterDirection.Output => nameof(ParameterDirection.Output),
+            ParameterDirection.ReturnValue => nameof(ParameterDirection.ReturnValue),
+            _ => direction.ToString(),
+        }).Append(";").NewLine();
+        // the actual value expression
+        switch (direction)
+        {
+            case ParameterDirection.Input:
+            case ParameterDirection.InputOutput:
+                if (hasHandler)
+                {
+                    // the handler owns the conversion *and* any type/size it needs, so
+                    // the command's parameter shape is no longer statically known
+                    flags &= ~WriteArgsFlags.CanPrepare;
+                    WriteTypeHandlerSet(sb, in member, handler, "p", source);
+                }
+                else if (useSetValueWithDefaultSize)
+                {
+                    sb.Append("SetValueWithDefaultSize(p, ").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
+                }
+                else
+                {
+                    sb.Append("p.Value = ").Append("AsValue(").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
+                }
+                break;
+            default:
+                sb.Append("p.Value = global::System.DBNull.Value;").NewLine();
+                break;
+        }
+    }
+
     private static void WriteTypeHandlerSet(CodeWriter sb, in ParamMember member, string handler, string target, string source)
     {
         if (member.IsValueType && !member.IsNullableValueType)
@@ -2103,10 +2090,10 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             AdditionalCommandState = additionalCommandState;
         }
 
-        // positionalSql: a call-site rewritten for Npgsql carries its own SQL text, so it only
-        // shares an interceptor (and factory) with sites whose rewritten text is identical
-        public (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, string? PositionalSql) Group(string? positionalSql)
-            => new(Flags, Method, ParameterPlan, ParameterMap, (Flags & (OperationFlags.CacheCommand | OperationFlags.IncludeLocation)) == 0 ? null : Location, AdditionalCommandState, positionalSql);
+        // npgsql: a call-site rewritten for Npgsql carries its own statements, so it only
+        // shares an interceptor (and factory) with sites whose rewritten form is identical
+        public (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) Group(NpgsqlPlan? npgsql)
+            => new(Flags, Method, ParameterPlan, ParameterMap, (Flags & (OperationFlags.CacheCommand | OperationFlags.IncludeLocation)) == 0 ? null : Location, AdditionalCommandState, npgsql);
 
         public bool Equals(SuccessSourceState? other) => other is not null
             && Location.Equals(other.Location)
@@ -2130,7 +2117,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
     }
     private sealed class CommonComparer :
         IComparer<LocationSnapshot>,
-        IEqualityComparer<(OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, string? PositionalSql)>
+        IEqualityComparer<(OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql)>
     {
         public static readonly CommonComparer Instance = new();
         private CommonComparer() { }
@@ -2152,16 +2139,16 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
         public bool Equals(
 
-            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, string? PositionalSql) x,
-            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, string? PositionalSql) y) => x.Flags == y.Flags
+            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) x,
+            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) y) => x.Flags == y.Flags
                 && x.ParameterMap == y.ParameterMap
                 && x.Method.Equals(y.Method)
                 && Equals(x.ParameterPlan, y.ParameterPlan)
                 && Nullable.Equals(x.UniqueLocation, y.UniqueLocation)
                 && Equals(x.AdditionalCommandState, y.AdditionalCommandState)
-                && string.Equals(x.PositionalSql, y.PositionalSql, StringComparison.Ordinal);
+                && Equals(x.Npgsql, y.Npgsql);
 
-        public int GetHashCode((OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, string? PositionalSql) obj)
+        public int GetHashCode((OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) obj)
         {
             var hash = (int)obj.Flags;
             hash *= -47;
@@ -2184,9 +2171,9 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 hash += obj.AdditionalCommandState.GetHashCode();
             }
             hash *= -47;
-            if (obj.PositionalSql is not null)
+            if (obj.Npgsql is not null)
             {
-                hash += StringComparer.Ordinal.GetHashCode(obj.PositionalSql);
+                hash += obj.Npgsql.GetHashCode();
             }
             return hash;
         }

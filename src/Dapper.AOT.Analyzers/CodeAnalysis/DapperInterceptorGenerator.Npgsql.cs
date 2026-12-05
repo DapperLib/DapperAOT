@@ -2,29 +2,31 @@ using Dapper.CodeAnalysis.Model;
 using Dapper.Internal;
 using Dapper.SqlAnalysis.Lexing;
 using Microsoft.CodeAnalysis;
+using System;
 using System.Collections.Generic;
 using System.Data;
 
 namespace Dapper.CodeAnalysis;
 
-// Build-time Npgsql rewriting (notes/postgresql.md, phase 1): for a call-site that reaches
-// Npgsql, emit the SQL already in PostgreSQL's native $n form with unnamed parameters, which
-// Npgsql sends as-is instead of parsing and rewriting it on every execution.
+// Build-time Npgsql rewriting (notes/postgresql.md). For a call-site that reaches Npgsql, the
+// interceptor gets an arm of its own, ahead of today's code:
 //
-// Generated code picks the form at runtime, by one test - is the command an NpgsqlCommand? -
-// made identically for the text and the parameter names: the native form when it is, and
-// exactly today's named form otherwise. So other providers, and wrapped Npgsql connections
-// (whose commands are the wrapper's, and still reach Npgsql's parser as named), are unaffected.
+//     if (cnn is NpgsqlConnection npgsql) return NpgsqlHelpers.Execute(CommandFactoryN.CreateNpgsql(npgsql, ...));
+//     return <today's call, unchanged>;
+//
+// CreateNpgsql (on the call-site's command factory, for the value helpers it inherits) builds
+// the command directly: native $n SQL and unnamed parameters, as one NpgsqlCommand, or as an
+// NpgsqlBatch with one command per statement. Npgsql sends either as-is, with no parsing or
+// rewriting at runtime. NpgsqlHelpers (generated once, when used) opens, executes, reads and
+// closes. Nothing in the arm goes through Command<T>, GetCommand or UnifiedCommand.
+//
+// The test is on the connection because the arm creates the command itself from it: a wrapped
+// connection is not an NpgsqlConnection, so it takes today's path, named parameters and all.
 public sealed partial class DapperInterceptorGenerator
 {
-    internal const string NpgsqlCommandType = "global::Npgsql.NpgsqlCommand";
-
-    /// <summary>
-    /// After <c>base.GetCommand</c>: the parameters are already added, unnamed iff the command
-    /// is Npgsql's, so the text follows the same test.
-    /// </summary>
-    private static void WritePositionalSwitch(CodeWriter sb)
-        => sb.NewLine().Append("if (cmd is ").Append(NpgsqlCommandType).Append(") cmd.CommandText = PositionalSql;");
+    private const string NpgsqlConnectionType = "global::Npgsql.NpgsqlConnection";
+    private const string NpgsqlTransactionType = "global::Npgsql.NpgsqlTransaction";
+    private const string NpgsqlParameterType = "global::Npgsql.NpgsqlParameter";
 
     /// <summary>
     /// Raw-SQL mode for unnamed parameters arrived with batching in Npgsql 6.0, so the batch
@@ -36,45 +38,66 @@ public sealed partial class DapperInterceptorGenerator
         && compilation.GetTypeByMetadataName("Npgsql.NpgsqlBatch") is not null;
 
     /// <summary>
-    /// The call-site's SQL in native form, or <c>null</c> to leave it exactly as today.
+    /// The call-site's statements in native form, or <c>null</c> to leave it exactly as today.
     /// Anything this slice does not handle declines; declining is always safe.
     /// </summary>
-    internal static string? TryGetPositionalSql(SuccessSourceState op, InterceptorEnvironment environment)
+    internal static NpgsqlPlan? TryGetNpgsqlPlan(SuccessSourceState op, InterceptorEnvironment environment)
     {
         if (!environment.NpgsqlRewrite) return null;
+        if (environment.BaseCommandFactoryName is not null) return null; // a custom factory may do anything in GetCommand
 
         var flags = op.Flags;
         if (string.IsNullOrWhiteSpace(op.Sql)
             || !flags.HasAny(OperationFlags.Text) // stored procedures etc: Npgsql's own business
             || !flags.HasAny(OperationFlags.HasParameters)
-            // a cached command is re-pointed at the original text on reuse, and a located one
-            // carries a "-- path#line" prefix; both are follow-ups, not this slice
-            || flags.HasAny(OperationFlags.CacheCommand | OperationFlags.IncludeLocation | OperationFlags.GetRowParser))
+            // a located command carries a per-site "-- path#line" prefix; row parsers have no command
+            || flags.HasAny(OperationFlags.IncludeLocation | OperationFlags.GetRowParser))
         {
             return null;
         }
-        if (op.ParameterPlan is not { IsCollection: false, IsDynamicBag: false } plan) return null; // multi-exec goes via batches: phase 2
+        if (!IsSupportedNpgsqlMethod(flags, op.Method)) return null;
+        if (op.AdditionalCommandState is { HasCommandProperties: true }) return null; // [CommandProperty] targets today's command
+        if (op.ParameterPlan is not { IsCollection: false, IsDynamicBag: false } plan) return null; // multi-exec: later
 
         var map = op.ParameterMap;
         if (string.IsNullOrWhiteSpace(map) || map == "?") return null;
 
-        var boundNames = GetBoundNames(plan, map);
-        if (boundNames is null || boundNames.Count == 0) return null;
+        var members = GetBoundMembers(plan, map);
+        if (members is null || members.Count == 0) return null;
 
-        return NpgsqlRewriter.TryRewriteInBoundOrder(op.Sql!, boundNames, out var text, out _) ? text : null;
+        var names = new string[members.Count];
+        for (int i = 0; i < names.Length; i++) names[i] = members[i].DbName;
+        if (!NpgsqlRewriter.TryRewrite(op.Sql!, names, out var statements, out _) || statements.IsEmpty) return null;
+        return new NpgsqlPlan(statements);
+    }
+
+    private static bool IsSupportedNpgsqlMethod(OperationFlags flags, InterceptedMethod method)
+    {
+        foreach (var p in method.Parameters)
+        {
+            if (p.Name == "concreteType") return false; // Type-based APIs: not yet
+        }
+        if (flags.HasAny(OperationFlags.Execute)) return true;
+        if (flags.HasAny(OperationFlags.Query))
+        {
+            // buffered lists and single rows; unbuffered (and "could be either") wait
+            return flags.HasAny(OperationFlags.SingleRow)
+                || (flags & (OperationFlags.Buffered | OperationFlags.Unbuffered)) == OperationFlags.Buffered;
+        }
+        return false;
     }
 
     /// <summary>
-    /// The parameter names the factory adds, in the order it adds them - which must mirror
-    /// <see cref="WriteArgs"/> in <see cref="WriteArgsMode.Add"/> exactly, because <c>$k</c>
-    /// means "the k-th parameter". <c>null</c> when a member is not yet supported.
+    /// The members the call-site binds, in plan order: the indices the rewritten statements
+    /// refer to. <c>null</c> when a member is not yet supported.
     /// </summary>
-    private static List<string>? GetBoundNames(ParamPlan plan, string map)
+    private static List<ParamMember>? GetBoundMembers(ParamPlan plan, string map)
     {
-        var names = new List<string>();
+        var members = new List<ParamMember>();
         foreach (var member in plan.Members)
         {
-            if (!member.IsMapped || member.IsCancellation || member.IsRowCount) continue;
+            if (!member.IsMapped) continue;
+            if (member.IsCancellation || member.IsRowCount) return null; // not yet carried by the arm
             if (!SqlTools.IncludeParameter(map, member.CodeName, out var test)) continue;
 
             if (test // decided per execution
@@ -83,8 +106,196 @@ public sealed partial class DapperInterceptorGenerator
             {
                 return null;
             }
-            names.Add(member.DbName);
+            members.Add(member);
         }
-        return names;
+        return members;
     }
+
+    /// <summary>
+    /// <c>CreateNpgsql</c>, on the command factory: builds the native command (or batch) with
+    /// unnamed parameters, converting values exactly as the named <c>AddParameters</c> does.
+    /// </summary>
+    private static void WriteNpgsqlBuilder(in GenerateState ctx, CodeWriter sb, ParamPlan type, string map, NpgsqlPlan npgsql)
+    {
+        ctx.GeneratorContext.IncludeGenerationType(IncludedGeneration.NpgsqlHelpers); // the arm runs what this builds
+        var members = GetBoundMembers(type, map)!;
+        var statements = npgsql.Statements;
+        bool batch = statements.Length > 1;
+        var declaredType = type.DeclaredType;
+
+        sb.NewLine().Append("// Npgsql: native $n SQL, unnamed parameters; sent as-is").NewLine()
+            .Append("internal static ").Append(batch ? "global::Npgsql.NpgsqlBatch" : "global::Npgsql.NpgsqlCommand")
+            .Append(" CreateNpgsql(").Append(NpgsqlConnectionType).Append(" connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, ")
+            .Append(declaredType).Append(" args)").Indent().NewLine();
+
+        // timeout: as the named path does today (see #229), so the two arms cannot differ
+        if (batch)
+        {
+            sb.Append("var batch = new global::Npgsql.NpgsqlBatch(connection, (").Append(NpgsqlTransactionType).Append("?)transaction);").NewLine()
+                .Append("batch.Timeout = commandTimeout.GetValueOrDefault();").NewLine();
+        }
+        else
+        {
+            sb.Append("var cmd = new global::Npgsql.NpgsqlCommand(").AppendVerbatimLiteral(statements[0].Text).Append(", connection, (")
+                .Append(NpgsqlTransactionType).Append("?)transaction);").NewLine()
+                .Append("cmd.CommandTimeout = commandTimeout.GetValueOrDefault();").NewLine();
+        }
+
+        var source = "args";
+        if (type.IsAnonymous)
+        {
+            sb.Append("var typed = Cast(args, ").Append(type.ShapeLambda).Append("); // expected shape").NewLine();
+            source = "typed";
+        }
+
+        // one parameter per referenced member, built once; a statement after the first that
+        // needs it again gets a clone, since a parameter belongs to one collection
+        var used = new bool[members.Count];
+        foreach (var statement in statements)
+        {
+            foreach (var index in statement.Parameters) used[index] = true;
+        }
+        var flags = WriteArgsFlags.None; // prepare etc: not applicable here
+        for (int i = 0; i < members.Count; i++)
+        {
+            if (!used[i]) continue; // bound, but never referenced: Npgsql's named path drops it too
+            var member = members[i];
+            var hasHandler = TypeHandlerRegistration.TryFind(ctx.Environment.TypeHandlers, member.NonNullTypeName, out var handlerIndex)
+                && !member.IsDbString;
+            var handler = hasHandler ? ctx.GeneratorContext.UseTypeHandler(handlerIndex) : "";
+
+            sb.Append(NpgsqlParameterType).Append(" arg").Append(i).Append(";").NewLine()
+                .Append("{ // ").Append(member.CodeName).Indent(false).NewLine()
+                .Append("var p = new ").Append(NpgsqlParameterType).Append("();").NewLine();
+            WriteParameterBody(in ctx, sb, in member, source, hasHandler, handler, ref flags);
+            sb.Append("arg").Append(i).Append(" = p;").Outdent(false).NewLine().Append("}").NewLine();
+        }
+
+        var added = new bool[members.Count];
+        if (batch)
+        {
+            sb.Append("global::Npgsql.NpgsqlBatchCommand cmd;").NewLine();
+            foreach (var statement in statements)
+            {
+                sb.Append("cmd = new global::Npgsql.NpgsqlBatchCommand(").AppendVerbatimLiteral(statement.Text).Append(");").NewLine();
+                WriteParameterAdds(sb, statement, added);
+                sb.Append("batch.BatchCommands.Add(cmd);").NewLine();
+            }
+            sb.Append("return batch;");
+        }
+        else
+        {
+            WriteParameterAdds(sb, statements[0], added);
+            sb.Append("return cmd;");
+        }
+        sb.Outdent().NewLine();
+
+        static void WriteParameterAdds(CodeWriter sb, in RewrittenStatement statement, bool[] added)
+        {
+            foreach (var index in statement.Parameters) // $1, $2, ... in order
+            {
+                sb.Append("cmd.Parameters.Add(arg").Append(index);
+                if (added[index]) sb.Append(".Clone()");
+                sb.Append(");").NewLine();
+                added[index] = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The interceptor's Npgsql arm, ahead of today's call; same arguments, same result.
+    /// </summary>
+    private static void WriteNpgsqlArm(CodeWriter sb, InterceptedMethod method, RowPlan? resultPlan, OperationFlags flags,
+        ParamPlan parameterType, in EquatableArray<MethodParam> methodParameters, in RowReaderState readers,
+        int factoryIndex, AdditionalCommandState? additionalCommandState)
+    {
+        sb.Append("if (cnn is ").Append(NpgsqlConnectionType).Append(" npgsql");
+        bool hasTransaction = HasParam(methodParameters, "transaction");
+        if (hasTransaction)
+        {
+            sb.Append(" && transaction is null or ").Append(NpgsqlTransactionType);
+        }
+        sb.Append(")").Indent().NewLine();
+
+        bool isAsync = flags.HasAny(OperationFlags.Async);
+        bool wrapEnumerable = flags.HasAll(OperationFlags.Async | OperationFlags.Query | OperationFlags.Buffered);
+        sb.Append("return ");
+        if (wrapEnumerable) sb.Append("global::Dapper.DapperAotExtensions.AsEnumerableAsync(");
+        sb.Append("global::Dapper.Aot.Generated.NpgsqlHelpers.");
+
+        if (flags.HasAny(OperationFlags.Query))
+        {
+            sb.Append("Query").Append((flags & (OperationFlags.SingleRow | OperationFlags.AtLeastOne | OperationFlags.AtMostOne)) switch
+            {
+                OperationFlags.SingleRow => "FirstOrDefault",
+                OperationFlags.SingleRow | OperationFlags.AtLeastOne => "First",
+                OperationFlags.SingleRow | OperationFlags.AtMostOne => "SingleOrDefault",
+                OperationFlags.SingleRow | OperationFlags.AtLeastOne | OperationFlags.AtMostOne => "Single",
+                _ => "Buffered",
+            });
+        }
+        else
+        {
+            sb.Append("Execute").Append(flags.HasAny(OperationFlags.Scalar) ? "Scalar" : "");
+        }
+        sb.Append(isAsync ? "Async" : "");
+        if (flags.HasAny(OperationFlags.Scalar) && method.Arity == 1)
+        {
+            sb.Append("<").Append(resultPlan?.TypeName).Append(">");
+        }
+
+        sb.Append("(CommandFactory").Append(factoryIndex).Append(".CreateNpgsql(npgsql, ")
+            .Append(hasTransaction ? "transaction" : "null").Append(", ")
+            .Append(HasParam(methodParameters, "commandTimeout") ? "commandTimeout" : "null").Append(", ");
+        if (parameterType.IsAnonymous)
+        {
+            sb.Append("param");
+        }
+        else
+        {
+            sb.Append("(").Append(parameterType.TypeName).Append(")param!");
+        }
+        sb.Append(")");
+
+        if (flags.HasAny(OperationFlags.Query))
+        {
+            sb.Append(", ").AppendReader(resultPlan, readers, flags);
+        }
+        if (isAsync)
+        {
+            sb.Append(", ").Append(HasParam(methodParameters, "cancellationToken") ? "cancellationToken" : "default");
+        }
+        if (flags.HasAny(OperationFlags.Query) && !flags.HasAny(OperationFlags.SingleRow) && additionalCommandState is { HasRowCountHint: true })
+        {
+            if (additionalCommandState.RowCountHintMemberName is null)
+            {
+                sb.Append(", rowCountHint: ").Append(additionalCommandState.RowCountHint);
+            }
+            else if (!parameterType.IsAnonymous)
+            {
+                sb.Append(", rowCountHint: ((").Append(parameterType.TypeName).Append(")param!).").Append(additionalCommandState.RowCountHintMemberName);
+            }
+        }
+        sb.Append(")");
+        if (wrapEnumerable) sb.Append(")");
+        if ((flags.HasAny(OperationFlags.Scalar) || (flags.HasAny(OperationFlags.SingleRow) && !flags.HasAny(OperationFlags.AtLeastOne)))
+            && method.ReturnValueNeedsNullForgiving)
+        {
+            sb.Append("!"); // as today's call: Dapper's own NRT oddities
+        }
+        sb.Append(";").Outdent().NewLine();
+    }
+}
+
+/// <summary>
+/// A call-site's SQL as Npgsql statements: native <c>$n</c> text, and for each placeholder the
+/// index of the bound member that supplies it. Part of the interceptor and factory keys.
+/// </summary>
+internal sealed class NpgsqlPlan(EquatableArray<RewrittenStatement> statements) : IEquatable<NpgsqlPlan>
+{
+    public EquatableArray<RewrittenStatement> Statements { get; } = statements;
+
+    public bool Equals(NpgsqlPlan? other) => other is not null && Statements.Equals(other.Statements);
+    public override bool Equals(object? obj) => Equals(obj as NpgsqlPlan);
+    public override int GetHashCode() => Statements.GetHashCode();
 }

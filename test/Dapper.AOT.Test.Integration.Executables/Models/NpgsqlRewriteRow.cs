@@ -9,4 +9,5 @@ public class NpgsqlRewriteRow
     public string? Note { get; set; }
 }
 
-public sealed record NpgsqlRewriteResult(int Inserted, NpgsqlRewriteRow Row);
+public sealed record NpgsqlRewriteResult(int Inserted, NpgsqlRewriteRow Row, int BatchAffected, int Count,
+    NpgsqlRewriteRow? Missing, string? AsyncName, int AsyncCount);

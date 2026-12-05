@@ -332,10 +332,67 @@ rewrite wired into the generator, opt-in.
     PostgreSQL 15 (Testcontainers). Parameter order differs from SQL order, and an `@id` inside
     a literal survives.
 
-**Next:** per the direction under phase 2, the emitted Npgsql arm (single statement first, then
-`NpgsqlBatch` for several), which supersedes lifting the factory slice's declines. Then
-enumerable members as one array parameter in the arm, the analyzer diagnostics from the same
-tokens, and the SQLite probe.
+**Third slice: the emitted Npgsql arm.** Branch `pgsql/npgsql-arm`, draft, stacked on the
+second. It replaces the second slice's factory override, per the direction under phase 2. Each
+qualifying interceptor starts with
+`if (cnn is NpgsqlConnection npgsql && transaction is null or NpgsqlTransaction) return NpgsqlHelpers.X(CommandFactoryN.CreateNpgsql(npgsql, transaction, commandTimeout, param), ...);`,
+followed by today's call, unchanged.
+
+- **`CreateNpgsql`:** a static method on the site's command factory, placed there for the
+  inherited `AsValue` / `SetValueWithDefaultSize` / `Cast`.
+  - It builds one `NpgsqlCommand`, or an `NpgsqlBatch` with one `NpgsqlBatchCommand` per
+    statement.
+  - `$k` is numbered by first appearance, restarting per statement, as Npgsql numbers it.
+  - Each referenced member gets one unnamed `NpgsqlParameter`; a later statement that needs it
+    again gets `.Clone()`.
+  - A bound member the SQL never references is not added, which is what Npgsql's named path does
+    too, so the second slice's `UnreferencedParameter` decline is gone, and so is the bound-order
+    mode.
+  - Parameter configuration is shared with the named path through `WriteParameterBody`
+    (extracted from `WriteArgs`), so values convert identically.
+- **`NpgsqlHelpers`:** an in-generation file (`InGeneration/NpgsqlHelpers.cs`), emitted only
+  when used.
+  - Identical overloads for `NpgsqlCommand` and `NpgsqlBatch`: open-if-closed / execute / read /
+    drain / dispose / close.
+  - Shapes: `Execute`, `ExecuteScalar` (and `<T>`), `QueryBuffered`, and the first/single
+    shapes, each sync and async.
+- **Runtime:** reader-level `RowFactory<T>.ReadBuffered[Async]` and sync
+  `ReadFirst` / `ReadSingle` (and their `OrDefault` forms), extracted from what `Command<T>`
+  does inline. `Command<T>` is not yet refactored onto them.
+- **Mirrored on purpose:** the timeout, `CommandTimeout = commandTimeout.GetValueOrDefault()`,
+  matches today's named path (#229), so fixing #229 fixes both arms.
+- **Now supported:** multi-statement SQL (phase 2's batch, on the arm) and `[CacheCommand]`
+  sites (the arm builds its own command; the fallback keeps its cache).
+- **Still declines:**
+  - non-`Text` command types;
+  - no parameters, or a deferred map;
+  - multi-exec;
+  - `IncludeLocation`;
+  - `GetRowParser`;
+  - `[CommandProperty]` sites, and a module-level custom `[CommandFactory]`;
+  - Type-based (`concreteType`) APIs;
+  - unbuffered, or "either", queries;
+  - cancellation and `[RowCount]` members;
+  - per-execution includes;
+  - `in @ids` and custom parameters;
+  - output parameters;
+  - the rewriter's own declines.
+- **Tests:**
+  - the `NpgsqlRewrite` golden (rewritten and declined sites side by side, one statement and a
+    batch);
+  - `RowFactoryReaderTests`;
+  - `Dapper.AOT.Test.Integration/NpgsqlRewriteTests` against PostgreSQL 15: one statement, a
+    batch with a repeated member, scalar, first-or-default, and async through a batch whose
+    first statement returns no rows;
+  - the net48 test compilation now also references the `netstandard` and `System.Data.Common`
+    facades, which Npgsql 8 (netstandard2.0) needs.
+
+**Next:**
+- typed `NpgsqlParameter<T>` in the arm (no boxing), where the value conversion allows it;
+- enumerable members as one array parameter (`in @ids` stays declined until then);
+- cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
+- refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
+- the analyzer diagnostics from the tokens, and the SQLite probe.
 
 ## Stretch goal: query shape from the tokenizer
 

@@ -1,35 +1,50 @@
 // option: dapper.npgsql_rewrite=true
 using Dapper;
+using System.Data;
 using System.Data.Common;
+using System.Threading;
 using System.Threading.Tasks;
 [module: DapperAot]
 
 public static class Foo
 {
-    static async Task Rewritten(DbConnection connection, int id, string name)
+    static async Task OneStatement(DbConnection connection, DbTransaction transaction, int id, string name, CancellationToken cancellationToken)
     {
-        // placeholders numbered in the order the factory adds parameters, not as written
+        // $k by first appearance; parameters are added in that order
+        _ = connection.Query<Customer>("select * from customers where name = @name and id = @id", new { id, name });
         _ = await connection.QueryAsync<Customer>("select * from customers where name = @name and id = @id", new { id, name });
 
-        // the same SQL shares the factory; a repeated placeholder reuses its number
-        _ = await connection.QueryAsync<Customer>("select * from customers where name = @name and id = @id", new { id, name });
-        _ = connection.Execute("update customers set name = @name where id = @id or @id is null", new { id, name });
+        // a repeated placeholder reuses its number; literals, comments, casts and dollar quotes are left alone
+        _ = connection.Execute("""
+            update customers set name = @name -- @id in a comment
+            where (id = :id::int or @id is null) and note <> '@name' and tag <> $$@id$$
+            """, new { id, name }, transaction, commandTimeout: 30);
 
-        // literals, comments, casts and dollar quotes are left alone
-        _ = connection.QuerySingle<int>("""
-            select count(*) from customers -- @id in a comment
-            where name <> '@name' and id = :id::int and note <> $$@id$$
-            """, new { id });
+        // the single-row and scalar shapes
+        _ = connection.QueryFirst<Customer>("select * from customers where id = @id", new { id });
+        _ = await connection.QuerySingleOrDefaultAsync<Customer>("select * from customers where id = @id", new { id });
+        _ = connection.ExecuteScalar<int>("select count(*) from customers where name = @name", new { name });
+        _ = await connection.ExecuteScalarAsync("select max(id) from customers where name = @name", new { name });
+        _ = await connection.ExecuteAsync("delete from customers where id = @ID", new { id });
+    }
 
-        // Npgsql's name rules: case-insensitive
-        _ = connection.Execute("delete from customers where id = @ID", new { id });
+    static async Task Batch(DbConnection connection, int id, string name)
+    {
+        // several statements: one NpgsqlBatch, $k restarting per statement; a member needed
+        // again in a later statement gets a clone of its parameter
+        _ = connection.Execute("update a set x = @name where id = @id; delete from b where id = @id", new { id, name });
+        _ = await connection.QueryFirstOrDefaultAsync<int>("insert into a (name) values (@name); select id from a where name = @name", new { name });
+    }
+
+    [CacheCommand]
+    static void Cached(DbConnection connection, int id)
+    {
+        // the arm builds its own command; the fallback keeps its cache
+        _ = connection.Execute("delete from customers where id = @id", new { id });
     }
 
     static void Declined(DbConnection connection, int id, int[] ids, string name)
     {
-        // several statements: phase 2 (batches)
-        _ = connection.Execute("update a set x = 1 where id = @id; update b set x = 1 where id = @id", new { id });
-
         // a list parameter (in @ids): arrays come later
         _ = connection.Query<int>("select id from customers where id in @ids", new { ids });
 
@@ -39,15 +54,11 @@ public static class Foo
         // E'' is misparsed by Npgsql (npgsql#6788): do not rewrite around it
         _ = connection.Query<string>("select E'it''s' || @name", new { name });
 
-        // stored procedure
-        _ = connection.Execute("some_proc", new { id }, commandType: System.Data.CommandType.StoredProcedure);
-    }
+        // unbuffered: later
+        _ = connection.Query<int>("select id from customers where name = @name", new { name }, buffered: false);
 
-    [CacheCommand]
-    static void Cached(DbConnection connection, int id)
-    {
-        // cached commands are re-pointed at the original text on reuse: not yet
-        _ = connection.Execute("delete from customers where id = @id", new { id });
+        // stored procedure
+        _ = connection.Execute("some_proc", new { id }, commandType: CommandType.StoredProcedure);
     }
 
     public class Customer

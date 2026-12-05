@@ -158,7 +158,7 @@ list `Dapper` and `marc.gravell`, so which identity pushes changes nothing a con
 
 ## Adjacent things not to lose
 
-- **PostgreSQL build-time rewriting: phase 1 under way** (drafts: the tokenizer on branch `pgsql/tokenizer`, and the opt-in generator wiring (`dapper.npgsql_rewrite`) stacked on it in `pgsql/generator-wiring`; see the Progress section of the note). [postgresql.md](postgresql.md)
+- **PostgreSQL build-time rewriting: phase 1 under way** (drafts: the tokenizer on branch `pgsql/tokenizer`, and the opt-in generator wiring (`dapper.npgsql_rewrite`) stacked on it in `pgsql/generator-wiring`, and the emitted Npgsql arm (single statements and `NpgsqlBatch`) stacked on that in `pgsql/npgsql-arm`; see the Progress section of the note). [postgresql.md](postgresql.md)
   has the design and phases: rewrite `@name` to `$n`, then multi-statement SQL into `NpgsqlBatch`,
   plus a stretch goal of query shape (parameters, columns, cardinality) from a tokenizer that may be
   shared across dialects. Direction decided 2026-12-05 (see its Decisions section); #84 is the prior art.

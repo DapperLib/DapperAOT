@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Dapper.AOT.Test;
@@ -112,81 +111,20 @@ public class NpgsqlRewriterTests(ITestOutputHelper log)
         int iterations = soak is { Length: > 0 } ? int.Parse(soak[0]) : 50_000;
         int seed = soak is { Length: > 1 } ? int.Parse(soak[1]) : 20261205;
         var rand = new Random(seed);
-        int compared = 0, declined = 0, boundCompared = 0;
+        int compared = 0, declined = 0;
         var sb = new StringBuilder();
         for (int i = 0; i < iterations; i++)
         {
             sb.Clear();
             int count = rand.Next(1, 14);
             for (int j = 0; j < count; j++) sb.Append(fragments[rand.Next(fragments.Length)]);
-            var sql = sb.ToString();
-            if (AssertMatchesNpgsql(sql, DefaultNames, requireRewrite: false)) compared++;
+            if (AssertMatchesNpgsql(sb.ToString(), DefaultNames, requireRewrite: false)) compared++;
             else declined++;
-            // bound order needs every name referenced, so a small name set gets hits
-            if (AssertBoundOrderMatchesNpgsql(sql, BoundNamesA)) boundCompared++;
-            if (AssertBoundOrderMatchesNpgsql(sql, BoundNamesBA)) boundCompared++;
         }
-        log.WriteLine($"seed {seed}: compared {compared}, declined {declined}, bound-order compared {boundCompared}");
-        Console.WriteLine($"[fuzz] seed {seed}: compared {compared}, declined {declined}, bound-order compared {boundCompared}");
-        Assert.True(boundCompared > iterations / 50, $"too few bound-order comparisons: {boundCompared}");
+        log.WriteLine($"seed {seed}: compared {compared}, declined {declined}");
+        Console.WriteLine($"[fuzz] seed {seed}: compared {compared}, declined {declined}");
         // the comparison only means something if it covers a good share of the corpus
         Assert.True(compared > declined / 2, $"too few compared: {compared} vs {declined} declined");
-    }
-
-    private static readonly string[] BoundNamesA = ["a"], BoundNamesBA = ["b", "a"];
-
-    [Theory]
-    [InlineData("select @a, @b", "b,a", "select $2, $1")]
-    [InlineData("select @b + @a + @b", "b,a", "select $1 + $2 + $1")]
-    [InlineData("select :A, '@b' || @b", "b,a", "select $2, '@b' || $1")]
-    [InlineData("select @a;", "a", "select $1")]
-    public void RewritesInBoundOrder(string sql, string names, string expected)
-    {
-        Assert.True(NpgsqlRewriter.TryRewriteInBoundOrder(sql, names.Split(','), out var text, out var decline), decline.ToString());
-        Assert.Equal(expected, text);
-        Assert.True(AssertBoundOrderMatchesNpgsql(sql, names.Split(',')));
-    }
-
-    [Theory]
-    [InlineData("select @a", "a,b", nameof(NpgsqlRewriteDecline.UnreferencedParameter))]
-    [InlineData("select @a -- @b", "a,b", nameof(NpgsqlRewriteDecline.UnreferencedParameter))]
-    [InlineData("select @a; select @a", "a", nameof(NpgsqlRewriteDecline.MultipleStatements))]
-    [InlineData("select @a; select @b", "a,b", nameof(NpgsqlRewriteDecline.UnreferencedParameter))]
-    [InlineData("select E'it''s', @a", "a", nameof(NpgsqlRewriteDecline.NpgsqlMisparse))]
-    public void DeclinesInBoundOrder(string sql, string names, string expected)
-    {
-        Assert.False(NpgsqlRewriter.TryRewriteInBoundOrder(sql, names.Split(','), out _, out var decline));
-        Assert.Equal(expected, decline.ToString());
-    }
-
-    /// <summary>
-    /// Bound order only renumbers: with each <c>$k</c> read as the name it binds, the text must be
-    /// Npgsql's, and Npgsql must send exactly the bound parameters.
-    /// </summary>
-    /// <returns>Whether a comparison happened (false: the rewriter declined).</returns>
-    private static bool AssertBoundOrderMatchesNpgsql(string sql, string[] names)
-    {
-        if (Regex.IsMatch(sql, @"\$\d")) return false;
-        if (!NpgsqlRewriter.TryRewriteInBoundOrder(sql, names, out var ours, out _)) return false;
-        var theirs = Assert.Single(NpgsqlParser.Parse(sql, names));
-        Assert.Equal(names.OrderBy(static n => n), theirs.Parameters.OrderBy(static n => n));
-
-        var expected = Canonical(theirs.Text, k => theirs.Parameters[k - 1]);
-        var actual = Canonical(ours, k => names[k - 1]);
-        if (expected != actual)
-        {
-            Assert.Fail($"""
-                bound order diverged from Npgsql for: {Escape(sql)}
-                npgsql: {Escape(expected)}
-                ours:   {Escape(actual)}
-                """);
-        }
-        return true;
-
-        // textual, not by re-tokenizing the output: a placeholder glued to identifier text
-        // ("x@a" => "x$1") no longer lexes as one; inputs already holding "$<digit>" are skipped
-        static string Canonical(string text, Func<int, string> nameOf)
-            => Regex.Replace(text, @"\$(\d+)", m => "{" + nameOf(int.Parse(m.Groups[1].Value)) + "}");
     }
 
     /// <returns>Whether a comparison happened (false: the rewriter declined).</returns>

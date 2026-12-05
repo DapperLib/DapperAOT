@@ -1,8 +1,8 @@
 Generator produced 1 diagnostics:
 
 Hidden DAP000  L1 C1
-Dapper.AOT handled 11 of 11 enabled call-sites (0 unsupported API, 0 refused with diagnostics, 0 skipped silently) using 10 interceptors, 10 commands and 1 readers
+Dapper.AOT handled 16 of 16 enabled call-sites (0 unsupported API, 0 refused with diagnostics, 0 skipped silently) using 16 interceptors, 14 commands and 1 readers
 Output code has 1 diagnostics from 'Dapper.AOT.Analyzers/Dapper.CodeAnalysis.DapperInterceptorGenerator/Test.generated.cs':
 
-Warning CS8604 Dapper.AOT.Analyzers/Dapper.CodeAnalysis.DapperInterceptorGenerator/Test.generated.cs L109 C200
+Warning CS8604 Dapper.AOT.Analyzers/Dapper.CodeAnalysis.DapperInterceptorGenerator/Test.generated.cs L241 C201
 Possible null reference argument for parameter 'args' in 'List<int> Command<object>.QueryBuffered<int>(object args, RowFactory<int>? rowFactory = null, int rowCountHint = 0)'.
