@@ -205,7 +205,7 @@ Two consequences, in order:
 pure function, not yet wired into the generator.
 
 - `SqlAnalysis/Lexing/SqlTokenizer.cs`: one lexer, with `SqlDialect` switching the differences.
-  `PostgreSql` (as Npgsql sees it), `SQLite` and `General` exist; only PostgreSQL has a consumer.
+  `PostgreSql` (the server's lexing, Npgsql's placeholder spellings), `SQLite` and `General` exist; only PostgreSQL has a consumer.
 - `SqlAnalysis/Lexing/NpgsqlRewriter.cs`: SQL plus Dapper's bound names gives either statements
   with `$n` text and the bound index behind each `$k`, or a decline reason.
 - `NpgsqlRewriterTests`: hand-written cases, each also checked against Npgsql's own
@@ -234,11 +234,17 @@ failing identically is not equivalence worth having. The position now:
 | case | what Npgsql does | does it matter? |
 | --- | --- | --- |
 | a statement after a top-level `;` starting with `@`, `:`, `$` or `E'` | treats that first character as preceded by itself (its `SemiColon` state leaves `ch` there), so `select 1; @a` is sent as `@a` with nothing bound | no: no valid statement starts that way, so the server rejects it either way |
-| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s ' @a'` (one literal to the server) is sent as `E'it''s ' $1'` with `a` bound | **yes: valid SQL silently changed.** Whether the server then errors or stores the altered literal is unconfirmed (needs a live server). Worth reporting upstream |
+| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s \' @a'` (one literal to the server) is sent as `E'it''s \' $1'` with `a` bound | **yes: valid SQL silently changed.** Whether the server then errors or stores the altered literal is unconfirmed (needs a live server). Worth reporting upstream |
 
 One thing first suspected as a quirk is not one: straight after a quoted run there is no
 "previous character", so `$q$..$q$$t$` opens a second dollar quote. Npgsql and the server agree
 on that; it was this branch's first tokenizer that got it wrong.
+
+**Declines at present:** unterminated runs; an unbalanced `)`; native `$1` mixed with rewritten
+names; bound names differing only by case; empty statements (`;;`); a plain `'...'` string
+containing a backslash (it depends on `standard_conforming_strings`, which only the server
+knows); an `E'...'` string with a backslash in any but the clear spellings; and the known Npgsql
+misparses above.
 
 **Next in phase 1:** wire the rewrite into the generator. That means a `SqlPlan` on the success
 state, a guarded `GetCommand`, and positional `AddParameters`, with enumerable members as one
