@@ -42,6 +42,31 @@ public static class Foo
         _ = connection.Execute("delete from customers where id = @id", new { id });
     }
 
+    static void Typed(DbConnection connection, Row row)
+    {
+        // values Npgsql writes natively go as NpgsqlParameter<T>, unboxed; nullables, enums and
+        // strings are built as the named path builds them
+        _ = connection.Execute("insert into t values (@Id, @Big, @Flag, @Amount, @Ratio, @Key, @When, @At, @Span, @Maybe, @Kind, @Name)", row);
+    }
+
+    public enum Kind { A, B }
+
+    public class Row
+    {
+        public int Id { get; set; }
+        public long Big { get; set; }
+        public bool Flag { get; set; }
+        public decimal Amount { get; set; }
+        public double Ratio { get; set; }
+        public System.Guid Key { get; set; }
+        public System.DateTime When { get; set; }
+        public System.DateTimeOffset At { get; set; }
+        public System.TimeSpan Span { get; set; }
+        public int? Maybe { get; set; }
+        public Kind Kind { get; set; }
+        public string Name { get; set; } = "";
+    }
+
     static void Declined(DbConnection connection, int id, int[] ids, string name)
     {
         // a list parameter (in @ids): arrays come later

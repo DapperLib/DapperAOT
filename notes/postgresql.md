@@ -386,8 +386,15 @@ followed by today's call, unchanged.
   - the net48 test compilation now also references the `netstandard` and `System.Data.Common`
     facades, which Npgsql 8 (netstandard2.0) needs.
 
+**Fourth slice: typed parameters** (branch `pgsql/next`). An input member with no handler,
+not a `DbString`, whose type is a non-nullable `bool` / `short` / `int` / `long` / `float` /
+`double` / `decimal` / `Guid` / `DateTime` / `DateTimeOffset` / `TimeSpan`, is built as
+`NpgsqlParameter<T>` with `TypedValue` set: no boxing. The `DbType` etc. are set exactly as
+before, so Npgsql resolves the same type. Everything else (nullables and reference types, whose
+`DBNull` and size handling lives in `AsValue` / `SetValueWithDefaultSize`; enums; handlers) is
+unchanged. `.Clone()` of a typed parameter in a batch is covered end to end.
+
 **Next:**
-- typed `NpgsqlParameter<T>` in the arm (no boxing), where the value conversion allows it;
 - enumerable members as one array parameter (`in @ids` stays declined until then);
 - cancellation and `[RowCount]` members; unbuffered queries; multi-exec as one batch;
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;

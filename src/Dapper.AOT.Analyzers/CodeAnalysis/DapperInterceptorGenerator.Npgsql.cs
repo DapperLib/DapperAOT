@@ -115,6 +115,26 @@ public sealed partial class DapperInterceptorGenerator
     /// <c>CreateNpgsql</c>, on the command factory: builds the native command (or batch) with
     /// unnamed parameters, converting values exactly as the named <c>AddParameters</c> does.
     /// </summary>
+    /// <summary>
+    /// For a member whose value Npgsql writes natively with no conversion on our side, the type
+    /// for <c>NpgsqlParameter&lt;T&gt;</c>, so the value is not boxed; otherwise null, and the
+    /// parameter is built exactly as the named path builds it. Excluded: nullable values and
+    /// reference types (the <c>DBNull</c> and size handling lives in <c>AsValue</c> /
+    /// <c>SetValueWithDefaultSize</c>), enums, type handlers, <c>DbString</c>, non-input.
+    /// </summary>
+    private static string? GetNpgsqlTypedValueType(in ParamMember member, bool hasHandler)
+    {
+        if (hasHandler || member.IsDbString || member.Direction != System.Data.ParameterDirection.Input
+            || !member.IsValueType || member.IsNullableValueType) return null;
+        return member.TypeName switch
+        {
+            "bool" or "short" or "int" or "long" or "float" or "double" or "decimal"
+                or "global::System.Guid" or "global::System.DateTime" or "global::System.DateTimeOffset"
+                or "global::System.TimeSpan" => member.TypeName,
+            _ => null,
+        };
+    }
+
     private static void WriteNpgsqlBuilder(in GenerateState ctx, CodeWriter sb, ParamPlan type, string map, NpgsqlPlan npgsql)
     {
         ctx.GeneratorContext.IncludeGenerationType(IncludedGeneration.NpgsqlHelpers); // the arm runs what this builds
@@ -164,10 +184,13 @@ public sealed partial class DapperInterceptorGenerator
                 && !member.IsDbString;
             var handler = hasHandler ? ctx.GeneratorContext.UseTypeHandler(handlerIndex) : "";
 
+            var typedValue = GetNpgsqlTypedValueType(in member, hasHandler);
             sb.Append(NpgsqlParameterType).Append(" arg").Append(i).Append(";").NewLine()
                 .Append("{ // ").Append(member.CodeName).Indent(false).NewLine()
-                .Append("var p = new ").Append(NpgsqlParameterType).Append("();").NewLine();
-            WriteParameterBody(in ctx, sb, in member, source, hasHandler, handler, ref flags);
+                .Append("var p = new ").Append(NpgsqlParameterType);
+            if (typedValue is not null) sb.Append("<").Append(typedValue).Append(">");
+            sb.Append("();").NewLine();
+            WriteParameterBody(in ctx, sb, in member, source, hasHandler, handler, ref flags, typedValue is not null);
             sb.Append("arg").Append(i).Append(" = p;").Outdent(false).NewLine().Append("}").NewLine();
         }
 

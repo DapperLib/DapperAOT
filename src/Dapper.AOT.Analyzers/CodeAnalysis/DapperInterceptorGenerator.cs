@@ -1738,8 +1738,10 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
     /// direction and value (including type handlers and <c>DbString</c>). Shared by the named
     /// <c>AddParameters</c> and the Npgsql command builder, so both convert values identically.
     /// </summary>
+    /// <param name="typedValue">The parameter is a generic one (Npgsql's <c>NpgsqlParameter&lt;T&gt;</c>): set
+    /// <c>TypedValue</c>, unboxed, rather than <c>Value</c>. Only for members that need no conversion.</param>
     private static void WriteParameterBody(in GenerateState ctx, CodeWriter sb, in ParamMember member, string source,
-        bool hasHandler, string handler, ref WriteArgsFlags flags)
+        bool hasHandler, string handler, ref WriteArgsFlags flags, bool typedValue = false)
     {
         var direction = member.Direction;
         if (member.IsDbString)
@@ -1790,6 +1792,10 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 else if (useSetValueWithDefaultSize)
                 {
                     sb.Append("SetValueWithDefaultSize(p, ").Append(source).Append(".").Append(member.CodeName).Append(");").NewLine();
+                }
+                else if (typedValue)
+                {
+                    sb.Append("p.TypedValue = ").Append(source).Append(".").Append(member.CodeName).Append(";").NewLine();
                 }
                 else
                 {

@@ -50,5 +50,7 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         Assert.Null(result.Missing);
         Assert.Equal("FIFTH", result.AsyncName);
         Assert.Equal(2, result.AsyncCount);
+        Assert.Contains("new global::Npgsql.NpgsqlParameter<long>()", GeneratedCode);
+        Assert.Equal("9000000001|t|12.34|0.5|01234567-89ab-cdef-0123-456789abcdef|01:30:00|t|9000000000", result.Typed);
     }
 }

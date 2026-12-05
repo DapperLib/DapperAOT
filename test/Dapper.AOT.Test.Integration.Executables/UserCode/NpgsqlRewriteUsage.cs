@@ -34,6 +34,11 @@ public class NpgsqlRewriteUsage : IExecutable<NpgsqlRewriteResult>
         var asyncCount = connection.QueryAsync<int>($"select id from {NpgsqlRewriteRow.TableName} where id between @lo and @hi", new { lo = 1, hi = 10 })
             .GetAwaiter().GetResult().Count();
 
-        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount);
+        // values Npgsql writes natively go as NpgsqlParameter<T>; they must reach the server intact
+        var typed = connection.QuerySingle<string>(
+            "select concat_ws('|', @big::bigint + 1, @flag, @amount, @ratio, @key, @span, @maybe is null, @big)",
+            new { big = 9_000_000_000L, flag = true, amount = 12.34m, ratio = 0.5d, key = new System.Guid("01234567-89ab-cdef-0123-456789abcdef"), span = System.TimeSpan.FromMinutes(90), maybe = (int?)null });
+
+        return new(inserted, row, batchAffected, count, missing, asyncName, asyncCount, typed);
     }
 }
