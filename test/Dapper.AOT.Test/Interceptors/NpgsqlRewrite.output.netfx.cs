@@ -367,8 +367,22 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 74, 24)]
-        internal static int Execute20(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 70, 30)]
+        internal static global::System.Threading.Tasks.Task<int> ExecuteAsync20(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Execute, Async, HasParameters, Text, KnownParameters
+            // takes parameter: global::System.Collections.Generic.List<global::Foo.Row>
+            // parameter map: Big Id
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory13.Instance).ExecuteAsync((global::System.Collections.Generic.List<global::Foo.Row>)param!);
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 77, 24)]
+        internal static int Execute21(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::System.Collections.Generic.List<global::Foo.Row>
@@ -381,8 +395,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 81, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query21(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 84, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query22(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int[] ids, List<string> names>
@@ -401,8 +415,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 82, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query22(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 85, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query23(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int[] ids>
@@ -421,8 +435,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 89, 24)]
-        internal static int Execute23(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 92, 24)]
+        internal static int Execute24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::Foo.Row
@@ -439,8 +453,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 114, 24)]
-        internal static int Execute24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 117, 24)]
+        internal static int Execute25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -457,8 +471,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 115, 30)]
-        internal static global::System.Threading.Tasks.Task<int> ExecuteScalarAsync25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 118, 30)]
+        internal static global::System.Threading.Tasks.Task<int> ExecuteScalarAsync26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, Async, TypedResult, HasParameters, Text, Scalar, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -476,8 +490,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 116, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -496,8 +510,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 117, 30)]
-        internal static global::System.Threading.Tasks.Task<int> QueryFirstAsync27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 120, 30)]
+        internal static global::System.Threading.Tasks.Task<int> QueryFirstAsync28(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, Async, TypedResult, HasParameters, SingleRow, Text, AtLeastOne, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -515,8 +529,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 118, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query28(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 121, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query29(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Unbuffered, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -535,8 +549,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
-        internal static int Execute29(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 122, 24)]
+        internal static int Execute30(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::System.Collections.Generic.List<global::Foo.Counted>
@@ -549,8 +563,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 131, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query30(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 134, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query31(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int[] ids>
@@ -565,8 +579,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 134, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query31(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 137, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query32(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int id>
@@ -580,8 +594,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 137, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<string> Query32(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 140, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<string> Query33(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: string name>
@@ -596,8 +610,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 140, 24)]
-        internal static int Execute33(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 143, 24)]
+        internal static int Execute34(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, StoredProcedure, KnownParameters
             // takes parameter: <anonymous type: int id>

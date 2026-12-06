@@ -65,6 +65,9 @@ public static class Foo
         _ = connection.Execute("insert into t (id, big) values (@Id, @Big)", rows);
         _ = await connection.ExecuteAsync("insert into t (id, big) values (@Id, @Big)", rows.ToArray());
         _ = connection.Execute("update t set big = @b where id = @a; delete from u where id = @a", new[] { new { a = 1, b = 2L }, new { a = 3, b = 4L } });
+
+        // async with anything but an array: today runs one command per item, so it stays on today's path
+        _ = await connection.ExecuteAsync("insert into t (id, big) values (@Id, @Big)", rows);
     }
 
     [BatchSize(10)]

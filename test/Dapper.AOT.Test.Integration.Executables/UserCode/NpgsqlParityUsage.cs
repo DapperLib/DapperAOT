@@ -38,6 +38,19 @@ public class NpgsqlParityUsage : IExecutable<string>
         results.Add(connection.ExecuteAsync($"insert into {T} (id, name) values (@Id, @Name)",
             new[] { new NpgsqlRewriteRow { Id = 4, Name = "four" }, new NpgsqlRewriteRow { Id = 5, Name = "five" } }).GetAwaiter().GetResult().ToString());
 
+        // async with a List: one command per item on today's path, so a failing item keeps the earlier rows
+        try
+        {
+            connection.ExecuteAsync($"insert into {T} (id, name) values (@Id, @Name)",
+                new List<NpgsqlRewriteRow> { new() { Id = 7, Name = "seven" }, new() { Id = 1, Name = "dup" } }).GetAwaiter().GetResult();
+            results.Add("no error");
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            results.Add("async list " + ex.SqlState + ":" + connection.ExecuteScalar<int>($"select count(*) from {T} where id = @id", new { id = 7 }));
+            connection.Execute($"delete from {T} where id = @id", new { id = 7 });
+        }
+
         // several statements, one call
         results.Add(connection.Execute($"update {T} set note = 'x' where id = @id; delete from {T} where id = @id + 100", new { id = 4 }).ToString());
 

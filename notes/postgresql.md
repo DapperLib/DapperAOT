@@ -430,6 +430,14 @@ the net48 golden). Declines `[BatchSize]` (sequential or chunked: today's busine
 token members. Transaction and timeout are applied as in #240; today's batch path ignores both
 until #240 lands (#233).
 
+**Async: arrays only.** Today's async multi-exec batches only `TArgs[]`; its `List`,
+`IEnumerable`, `ImmutableArray`, `ReadOnlyMemory` and `IAsyncEnumerable` overloads have the batch
+call commented out and run one command per item (not all-or-nothing). So the arm takes async
+sites only when the cast type is an array; the parity test has an async `List` with a failing
+item (today keeps the earlier row; so must we), and fails if the gate is removed. Also: today's
+async batch path never opens a closed connection (`InvalidOperationException: Connection is not
+open`, verified 2026-12-06; sync opens it), where the arm opens it. Both raised on #240.
+
 Found on the way: today's multi-exec with **several statements per item fails on Npgsql**. It
 puts the whole SQL in each `DbBatchCommand`, and Npgsql allows one statement per batch command
 (`NotSupportedException`). The rewrite splits them, so it works. Pinned by

@@ -64,7 +64,9 @@ public sealed partial class DapperInterceptorGenerator
             // multi-exec: one NpgsqlBatch for the whole list, where today's path also batches
             if (!environment.NpgsqlMultiExec || !flags.HasAny(OperationFlags.Execute) || flags.HasAny(OperationFlags.Scalar)
                 || plan.Element is null || plan.CastType is null
-                || op.AdditionalCommandState?.BatchSize is not null) // [BatchSize]: sequential or chunked, today's business
+                || op.AdditionalCommandState?.BatchSize is not null // [BatchSize]: sequential or chunked, today's business
+                // async: today batches only arrays; its other async overloads run one command per item
+                || (flags.HasAny(OperationFlags.Async) && !plan.CastType.EndsWith("[]")))
             {
                 return null;
             }

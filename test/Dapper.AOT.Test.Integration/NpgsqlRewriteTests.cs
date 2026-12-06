@@ -102,7 +102,7 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
         Assert.Contains("SetNpgsqlRowCount", GeneratedCode);
 
         Assert.Equal(today, rewritten);
-        Assert.Equal("2|2|0|23505:0|2|1|0|6|null|one:a|one:a,two:b,four:x,five:,lazy:"
+        Assert.Equal("2|2|0|23505:0|2|async list 23505:1|1|0|6|null|one:a|one:a,two:b,four:x,five:,lazy:"
             + "|rc exec 5|rc scalar -1|rc query 3|rc first 2|rc lazy before 0|rc lazy after 1|rc multi 1,0,1", rewritten); // and pin what that is
     }
 

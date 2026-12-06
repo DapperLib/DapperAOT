@@ -379,8 +379,22 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 74, 24)]
-        internal static int Execute20(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 70, 30)]
+        internal static global::System.Threading.Tasks.Task<int> ExecuteAsync20(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Execute, Async, HasParameters, Text, KnownParameters
+            // takes parameter: global::System.Collections.Generic.List<global::Foo.Row>
+            // parameter map: Big Id
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory15.Instance).ExecuteAsync((global::System.Collections.Generic.List<global::Foo.Row>)param!);
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 77, 24)]
+        internal static int Execute21(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::System.Collections.Generic.List<global::Foo.Row>
@@ -389,36 +403,16 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory15.Instance).Execute((global::System.Collections.Generic.List<global::Foo.Row>)param!, batchSize: 10);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory16.Instance).Execute((global::System.Collections.Generic.List<global::Foo.Row>)param!, batchSize: 10);
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 81, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query21(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 84, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query22(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int[] ids, List<string> names>
             // parameter map: ids names
-            // returns data: int
-            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
-            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
-            global::System.Diagnostics.Debug.Assert(buffered is true);
-            global::System.Diagnostics.Debug.Assert(param is not null);
-
-            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
-            {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryBuffered(CommandFactory16.CreateNpgsql(npgsql, transaction, commandTimeout, param), global::Dapper.RowFactory.Inbuilt.Value<int>());
-            }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory16.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
-
-        }
-
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 82, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query22(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
-        {
-            // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
-            // takes parameter: <anonymous type: int[] ids>
-            // parameter map: ids
             // returns data: int
             global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
             global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
@@ -433,8 +427,28 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 89, 24)]
-        internal static int Execute23(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 85, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query23(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
+            // takes parameter: <anonymous type: int[] ids>
+            // parameter map: ids
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(buffered is true);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryBuffered(CommandFactory18.CreateNpgsql(npgsql, transaction, commandTimeout, param), global::Dapper.RowFactory.Inbuilt.Value<int>());
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory18.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 92, 24)]
+        internal static int Execute24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::Foo.Row
@@ -445,14 +459,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(CommandFactory18.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Row)param!));
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(CommandFactory19.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Row)param!));
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory18.Instance).Execute((global::Foo.Row)param!);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory19.Instance).Execute((global::Foo.Row)param!);
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 114, 24)]
-        internal static int Execute24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 117, 24)]
+        internal static int Execute25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -463,14 +477,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(CommandFactory19.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), rowCount: rows => CommandFactory19.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(CommandFactory20.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), rowCount: rows => CommandFactory20.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory19.Instance).Execute((global::Foo.Counted)param!);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory20.Instance).Execute((global::Foo.Counted)param!);
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 115, 30)]
-        internal static global::System.Threading.Tasks.Task<int> ExecuteScalarAsync25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 118, 30)]
+        internal static global::System.Threading.Tasks.Task<int> ExecuteScalarAsync26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, Async, TypedResult, HasParameters, Text, Scalar, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -482,14 +496,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteScalarAsync<int>(CommandFactory20.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), default, rowCount: rows => CommandFactory20.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteScalarAsync<int>(CommandFactory21.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), default, rowCount: rows => CommandFactory21.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory20.Instance).ExecuteScalarAsync<int>((global::Foo.Counted)param!);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory21.Instance).ExecuteScalarAsync<int>((global::Foo.Counted)param!);
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 116, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -502,14 +516,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryBuffered(CommandFactory21.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: rows => CommandFactory21.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryBuffered(CommandFactory22.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: rows => CommandFactory22.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory21.Instance).QueryBuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory22.Instance).QueryBuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 117, 30)]
-        internal static global::System.Threading.Tasks.Task<int> QueryFirstAsync27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 120, 30)]
+        internal static global::System.Threading.Tasks.Task<int> QueryFirstAsync28(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, Async, TypedResult, HasParameters, SingleRow, Text, AtLeastOne, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -521,14 +535,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryFirstAsync(CommandFactory22.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), default, rowCount: rows => CommandFactory22.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryFirstAsync(CommandFactory23.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), default, rowCount: rows => CommandFactory23.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory22.Instance).QueryFirstAsync((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory23.Instance).QueryFirstAsync((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 118, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query28(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 121, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query29(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Unbuffered, Text, KnownParameters
             // takes parameter: global::Foo.Counted
@@ -541,14 +555,14 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryUnbuffered(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!, CommandFactory23.CreateNpgsql, global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: CommandFactory23.SetNpgsqlRowCount);
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryUnbuffered(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!, CommandFactory24.CreateNpgsql, global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: CommandFactory24.SetNpgsqlRowCount);
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory23.Instance).QueryUnbuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory24.Instance).QueryUnbuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
-        internal static int Execute29(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 122, 24)]
+        internal static int Execute30(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, Text, KnownParameters
             // takes parameter: global::System.Collections.Generic.List<global::Foo.Counted>
@@ -559,25 +573,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
             if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
             {
-                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteMulti(npgsql, transaction, commandTimeout, (global::System.Collections.Generic.List<global::Foo.Counted>)param!, CommandFactory24.AddNpgsql, rowCount: CommandFactory24.SetNpgsqlRowCount);
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteMulti(npgsql, transaction, commandTimeout, (global::System.Collections.Generic.List<global::Foo.Counted>)param!, CommandFactory25.AddNpgsql, rowCount: CommandFactory25.SetNpgsqlRowCount);
             }
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory24.Instance).Execute((global::System.Collections.Generic.List<global::Foo.Counted>)param!);
-
-        }
-
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 131, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query30(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
-        {
-            // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
-            // takes parameter: <anonymous type: int[] ids>
-            // parameter map: ids
-            // returns data: int
-            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
-            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
-            global::System.Diagnostics.Debug.Assert(buffered is true);
-            global::System.Diagnostics.Debug.Assert(param is not null);
-
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory25.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory25.Instance).Execute((global::System.Collections.Generic.List<global::Foo.Counted>)param!);
 
         }
 
@@ -585,7 +583,8 @@ namespace Dapper.AOT // interceptors must be in a known namespace
         internal static global::System.Collections.Generic.IEnumerable<int> Query31(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
-            // takes parameter: <anonymous type: int id>
+            // takes parameter: <anonymous type: int[] ids>
+            // parameter map: ids
             // returns data: int
             global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
             global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
@@ -597,7 +596,22 @@ namespace Dapper.AOT // interceptors must be in a known namespace
         }
 
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 137, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<string> Query32(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        internal static global::System.Collections.Generic.IEnumerable<int> Query32(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
+            // takes parameter: <anonymous type: int id>
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(buffered is true);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory27.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 140, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<string> Query33(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: string name>
@@ -608,12 +622,12 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert(buffered is true);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory27.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<string>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory28.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<string>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 140, 24)]
-        internal static int Execute33(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 143, 24)]
+        internal static int Execute34(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, StoredProcedure, KnownParameters
             // takes parameter: <anonymous type: int id>
@@ -622,7 +636,7 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.StoredProcedure);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.StoredProcedure, commandTimeout.GetValueOrDefault(), CommandFactory28.Instance).Execute(param);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.StoredProcedure, commandTimeout.GetValueOrDefault(), CommandFactory29.Instance).Execute(param);
 
         }
 
@@ -1525,6 +1539,39 @@ namespace Dapper.AOT // interceptors must be in a known namespace
                 p.Value = AsValue(args.Id);
                 ps.Add(p);
 
+                p = cmd.CreateParameter();
+                p.ParameterName = "Big";
+                p.DbType = global::System.Data.DbType.Int64;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Big);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Row args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+                ps[1].Value = AsValue(args.Big);
+
+            }
+            public override bool CanPrepare => true;
+
+        }
+
+        private sealed class CommandFactory16 : CommonCommandFactory<global::Foo.Row>
+        {
+            internal static readonly CommandFactory16 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Row args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
             }
             public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Row args)
             {
@@ -1536,9 +1583,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory16 : CommonCommandFactory<object?> // <anonymous type: int[] ids, List<string> names>
+        private sealed class CommandFactory17 : CommonCommandFactory<object?> // <anonymous type: int[] ids, List<string> names>
         {
-            internal static readonly CommandFactory16 Instance = new();
+            internal static readonly CommandFactory17 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { ids = default(int[])!, names = default(global::System.Collections.Generic.List<string>)! }); // expected shape
@@ -1576,9 +1623,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory17 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
+        private sealed class CommandFactory18 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
         {
-            internal static readonly CommandFactory17 Instance = new();
+            internal static readonly CommandFactory18 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { ids = default(int[])! }); // expected shape
@@ -1609,9 +1656,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory18 : CommonCommandFactory<global::Foo.Row>
+        private sealed class CommandFactory19 : CommonCommandFactory<global::Foo.Row>
         {
-            internal static readonly CommandFactory18 Instance = new();
+            internal static readonly CommandFactory19 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Row args)
             {
                 var ps = cmd.Parameters;
@@ -1833,61 +1880,6 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory19 : CommonCommandFactory<global::Foo.Counted>
-        {
-            internal static readonly CommandFactory19 Instance = new();
-            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
-            {
-                var ps = cmd.Parameters;
-                global::System.Data.Common.DbParameter p;
-                p = cmd.CreateParameter();
-                p.ParameterName = "Id";
-                p.DbType = global::System.Data.DbType.Int32;
-                p.Direction = global::System.Data.ParameterDirection.Input;
-                p.Value = AsValue(args.Id);
-                ps.Add(p);
-
-            }
-            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
-            {
-                var ps = cmd.Parameters;
-                ps[0].Value = AsValue(args.Id);
-
-            }
-            public override bool RequirePostProcess => true;
-
-            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
-            {
-                args.Rows = rowCount;
-                base.PostProcess(in cmd, args, rowCount);
-
-            }
-            public override bool CanPrepare => true;
-
-            // Npgsql: native $n SQL, unnamed parameters; sent as-is
-            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
-            {
-                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
-                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
-                global::Npgsql.NpgsqlParameter arg0;
-                { // Id
-                    var p = new global::Npgsql.NpgsqlParameter<int>();
-                    p.DbType = global::System.Data.DbType.Int32;
-                    p.Direction = global::System.Data.ParameterDirection.Input;
-                    p.TypedValue = args.Id;
-                    arg0 = p;
-                }
-                cmd.Parameters.Add(arg0);
-                return cmd;
-            }
-
-            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
-            {
-                args.Rows = rowCount;
-            }
-
-        }
-
         private sealed class CommandFactory20 : CommonCommandFactory<global::Foo.Counted>
         {
             internal static readonly CommandFactory20 Instance = new();
@@ -1922,7 +1914,7 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             // Npgsql: native $n SQL, unnamed parameters; sent as-is
             internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
             {
-                var cmd = new global::Npgsql.NpgsqlCommand("select count(*) from t where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
                 cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
                 global::Npgsql.NpgsqlParameter arg0;
                 { // Id
@@ -1977,7 +1969,7 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             // Npgsql: native $n SQL, unnamed parameters; sent as-is
             internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
             {
-                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1 returning id", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                var cmd = new global::Npgsql.NpgsqlCommand("select count(*) from t where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
                 cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
                 global::Npgsql.NpgsqlParameter arg0;
                 { // Id
@@ -2001,6 +1993,61 @@ namespace Dapper.AOT // interceptors must be in a known namespace
         private sealed class CommandFactory22 : CommonCommandFactory<global::Foo.Counted>
         {
             internal static readonly CommandFactory22 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1 returning id", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                cmd.Parameters.Add(arg0);
+                return cmd;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory23 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory23 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
             {
                 var ps = cmd.Parameters;
@@ -2059,9 +2106,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory23 : CommonCommandFactory<global::Foo.Counted>
+        private sealed class CommandFactory24 : CommonCommandFactory<global::Foo.Counted>
         {
-            internal static readonly CommandFactory23 Instance = new();
+            internal static readonly CommandFactory24 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
             {
                 var ps = cmd.Parameters;
@@ -2114,9 +2161,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory24 : CommonCommandFactory<global::Foo.Counted>
+        private sealed class CommandFactory25 : CommonCommandFactory<global::Foo.Counted>
         {
-            internal static readonly CommandFactory24 Instance = new();
+            internal static readonly CommandFactory25 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
             {
                 var ps = cmd.Parameters;
@@ -2169,9 +2216,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory25 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
+        private sealed class CommandFactory26 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
         {
-            internal static readonly CommandFactory25 Instance = new();
+            internal static readonly CommandFactory26 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { ids = default(int[])! }); // expected shape
@@ -2190,16 +2237,16 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory26 : CommonCommandFactory<object>
+        private sealed class CommandFactory27 : CommonCommandFactory<object>
         {
-            internal static readonly CommandFactory26 Instance = new();
+            internal static readonly CommandFactory27 Instance = new();
             public override bool CanPrepare => true;
 
         }
 
-        private sealed class CommandFactory27 : CommonCommandFactory<object?> // <anonymous type: string name>
+        private sealed class CommandFactory28 : CommonCommandFactory<object?> // <anonymous type: string name>
         {
-            internal static readonly CommandFactory27 Instance = new();
+            internal static readonly CommandFactory28 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { name = default(string)! }); // expected shape
@@ -2224,9 +2271,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory28 : CommonCommandFactory<object?> // <anonymous type: int id>
+        private sealed class CommandFactory29 : CommonCommandFactory<object?> // <anonymous type: int id>
         {
-            internal static readonly CommandFactory28 Instance = new();
+            internal static readonly CommandFactory29 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { id = default(int) }); // expected shape
