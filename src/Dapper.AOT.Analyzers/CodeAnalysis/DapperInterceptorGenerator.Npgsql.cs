@@ -118,7 +118,11 @@ public sealed partial class DapperInterceptorGenerator
         {
             if (!member.IsMapped) continue;
             if (member.IsCancellation) continue; // not a parameter: see GetNpgsqlCancellation
-            if (member.IsRowCount) return null; // not yet carried by the arm
+            if (member.IsRowCount)
+            {
+                if (plan.IsAnonymous) return null; // nothing to set
+                continue; // not a parameter: see SetNpgsqlRowCount
+            }
             if (!SqlTools.IncludeParameter(map, member.CodeName, out var test)) continue;
 
             if (test // decided per execution
@@ -275,6 +279,14 @@ public sealed partial class DapperInterceptorGenerator
             sb.Outdent().NewLine();
         }
 
+        if (FindRowCountMember(type) is { } rowCount)
+        {
+            // as today's PostProcess override (SetRowCount), without needing a factory instance
+            sb.NewLine().Append("internal static void SetNpgsqlRowCount(")
+                .Append(declaredType).Append(" args, int rowCount)").Indent().NewLine()
+                .Append("args.").Append(rowCount.CodeName).Append(" = rowCount;").Outdent().NewLine();
+        }
+
         static void WriteParameterAdds(CodeWriter sb, in RewrittenStatement statement, bool[] added)
         {
             foreach (var index in statement.Parameters) // $1, $2, ... in order
@@ -287,9 +299,6 @@ public sealed partial class DapperInterceptorGenerator
         }
     }
 
-    /// <summary>
-    /// The interceptor's Npgsql arm, ahead of today's call; same arguments, same result.
-    /// </summary>
     /// <summary>The member that supplies the cancellation token, as today's <c>GetCancellationToken</c> picks it.</summary>
     private static ParamMember? FindCancellationMember(ParamPlan plan)
     {
@@ -300,12 +309,23 @@ public sealed partial class DapperInterceptorGenerator
         return null;
     }
 
+    /// <summary>The <c>[RowCount]</c> member, set after the call as today's <c>PostProcess</c> sets it.</summary>
+    private static ParamMember? FindRowCountMember(ParamPlan plan)
+    {
+        if (plan.IsAnonymous) return null;
+        foreach (var member in plan.Members)
+        {
+            if (member.IsMapped && member.IsRowCount) return member;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Multi-exec: the whole list as one <c>NpgsqlBatch</c>, each item adding its statements via
     /// the factory's <c>AddNpgsql</c>; today's call follows as the fallback.
     /// </summary>
     private static void WriteNpgsqlMultiArm(CodeWriter sb, OperationFlags flags, in EquatableArray<MethodParam> methodParameters,
-        string castType, int factoryIndex)
+        string castType, int factoryIndex, bool hasRowCount)
     {
         bool hasTransaction = HasParam(methodParameters, "transaction");
         sb.Append("if (cnn is ").Append(NpgsqlConnectionType).Append(" npgsql");
@@ -320,6 +340,11 @@ public sealed partial class DapperInterceptorGenerator
         if (isAsync)
         {
             sb.Append(", ").Append(HasParam(methodParameters, "cancellationToken") ? "cancellationToken" : "default");
+        }
+        if (hasRowCount)
+        {
+            // as today's batch path: each item gets the rows its own statements affected
+            sb.Append(", rowCount: CommandFactory").Append(factoryIndex).Append(".SetNpgsqlRowCount");
         }
         sb.Append(");").Outdent().NewLine();
     }
@@ -430,6 +455,13 @@ public sealed partial class DapperInterceptorGenerator
             {
                 sb.Append(", rowCountHint: ((").Append(parameterType.TypeName).Append(")param!).").Append(additionalCommandState.RowCountHintMemberName);
             }
+        }
+        if (FindRowCountMember(parameterType) is not null)
+        {
+            // as today's PostProcess: after the reader is consumed (or the command run), not on failure
+            sb.Append(", rowCount: ");
+            if (unbuffered) sb.Append("CommandFactory").Append(factoryIndex).Append(".SetNpgsqlRowCount");
+            else sb.Append("rows => CommandFactory").Append(factoryIndex).Append(".SetNpgsqlRowCount(").Append(args).Append(", rows)");
         }
         sb.Append(")");
         if (wrapEnumerable) sb.Append(")");

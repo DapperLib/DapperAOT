@@ -107,6 +107,24 @@ public static class Foo
         public string Name { get; set; } = "";
     }
 
+    static async Task RowCounts(DbConnection connection, Counted args, System.Collections.Generic.List<Counted> list)
+    {
+        // a [RowCount] member is set after the call, as today: rows affected, -1 for a scalar,
+        // after the reader is consumed for queries; per item for multi-exec
+        _ = connection.Execute("update t set x = 1 where id = @Id", args);
+        _ = await connection.ExecuteScalarAsync<int>("select count(*) from t where id = @Id", args);
+        _ = connection.Query<int>("update t set x = 1 where id = @Id returning id", args);
+        _ = await connection.QueryFirstAsync<int>("update t set x = 1 where id = @Id; select @Id", args);
+        _ = connection.Query<int>("delete from t where id = @Id returning id", args, buffered: false);
+        _ = connection.Execute("update t set x = 1 where id = @Id", list);
+    }
+
+    public class Counted
+    {
+        public int Id { get; set; }
+        [RowCount] public int Rows { get; set; }
+    }
+
     static void Declined(DbConnection connection, int id, int[] ids, string name)
     {
         // Dapper's "unknown" list hint

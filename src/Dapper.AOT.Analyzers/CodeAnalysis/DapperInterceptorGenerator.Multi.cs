@@ -45,7 +45,7 @@ public sealed partial class DapperInterceptorGenerator
             }
             if (npgsql is { IsMulti: true } && factoryIndex >= 0)
             {
-                WriteNpgsqlMultiArm(sb, flags, methodParameters, castType, factoryIndex);
+                WriteNpgsqlMultiArm(sb, flags, methodParameters, castType, factoryIndex, FindRowCountMember(elementType) is not null);
             }
 
             // return Command<type>

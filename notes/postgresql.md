@@ -440,8 +440,17 @@ option, on a fresh table each time, and requires identical answers: multi-exec (
 failing item rolling back its batch), several statements in one call, unbuffered laziness,
 single rows and scalars.
 
+**`[RowCount]` members.** Set after the call, as today's `PostProcess` sets them, with the same
+number: rows affected for `Execute`; -1 for a scalar; `RecordsAffected` once the reader is
+consumed for queries (unbuffered: only after full enumeration); per item for multi-exec, from
+that item's own batch commands (summed when it has several statements, -1 if none reported).
+Not set when the call fails. The factory gets a static `SetNpgsqlRowCount(args, rowCount)`;
+each helper takes an optional `rowCount` callback, so sites without the member are unchanged.
+Anonymous args cannot carry the attribute, so they still decline. The parity test covers every
+shape, and the answers match today's path.
+
 **Next:**
-- `[RowCount]` members; `[BatchSize]` multi-exec (chunking, once #240 settles the semantics);
+- `[BatchSize]` multi-exec (chunking, once #240 settles the semantics);
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
 - **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how

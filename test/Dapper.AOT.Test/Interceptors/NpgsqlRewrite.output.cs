@@ -451,8 +451,122 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 113, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 114, 24)]
+        internal static int Execute24(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Execute, HasParameters, Text, KnownParameters
+            // takes parameter: global::Foo.Counted
+            // parameter map: Id
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.Execute(CommandFactory19.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), rowCount: rows => CommandFactory19.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory19.Instance).Execute((global::Foo.Counted)param!);
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 115, 30)]
+        internal static global::System.Threading.Tasks.Task<int> ExecuteScalarAsync25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Execute, Async, TypedResult, HasParameters, Text, Scalar, KnownParameters
+            // takes parameter: global::Foo.Counted
+            // parameter map: Id
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteScalarAsync<int>(CommandFactory20.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), default, rowCount: rows => CommandFactory20.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory20.Instance).ExecuteScalarAsync<int>((global::Foo.Counted)param!);
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 116, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
+            // takes parameter: global::Foo.Counted
+            // parameter map: Id
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(buffered is true);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryBuffered(CommandFactory21.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: rows => CommandFactory21.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory21.Instance).QueryBuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 117, 30)]
+        internal static global::System.Threading.Tasks.Task<int> QueryFirstAsync27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Query, Async, TypedResult, HasParameters, SingleRow, Text, AtLeastOne, KnownParameters
+            // takes parameter: global::Foo.Counted
+            // parameter map: Id
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryFirstAsync(CommandFactory22.CreateNpgsql(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!), global::Dapper.RowFactory.Inbuilt.Value<int>(), default, rowCount: rows => CommandFactory22.SetNpgsqlRowCount((global::Foo.Counted)param!, rows));
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory22.Instance).QueryFirstAsync((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 118, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query28(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Query, TypedResult, HasParameters, Unbuffered, Text, KnownParameters
+            // takes parameter: global::Foo.Counted
+            // parameter map: Id
+            // returns data: int
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(buffered is false);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.QueryUnbuffered(npgsql, transaction, commandTimeout, (global::Foo.Counted)param!, CommandFactory23.CreateNpgsql, global::Dapper.RowFactory.Inbuilt.Value<int>(), rowCount: CommandFactory23.SetNpgsqlRowCount);
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory23.Instance).QueryUnbuffered((global::Foo.Counted)param!, global::Dapper.RowFactory.Inbuilt.Value<int>());
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
+        internal static int Execute29(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        {
+            // Execute, HasParameters, Text, KnownParameters
+            // takes parameter: global::System.Collections.Generic.List<global::Foo.Counted>
+            // parameter map: Id
+            global::System.Diagnostics.Debug.Assert(!string.IsNullOrWhiteSpace(sql));
+            global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.Text);
+            global::System.Diagnostics.Debug.Assert(param is not null);
+
+            if (cnn is global::Npgsql.NpgsqlConnection npgsql && transaction is null or global::Npgsql.NpgsqlTransaction)
+            {
+                return global::Dapper.Aot.Generated.NpgsqlHelpers.ExecuteMulti(npgsql, transaction, commandTimeout, (global::System.Collections.Generic.List<global::Foo.Counted>)param!, CommandFactory24.AddNpgsql, rowCount: CommandFactory24.SetNpgsqlRowCount);
+            }
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory24.Instance).Execute((global::System.Collections.Generic.List<global::Foo.Counted>)param!);
+
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 131, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query30(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int[] ids>
@@ -463,12 +577,12 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert(buffered is true);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory19.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory25.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 116, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<int> Query25(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 134, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<int> Query31(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: int id>
@@ -478,12 +592,12 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert(buffered is true);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory20.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory26.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<int>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 119, 24)]
-        internal static global::System.Collections.Generic.IEnumerable<string> Query26(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 137, 24)]
+        internal static global::System.Collections.Generic.IEnumerable<string> Query32(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, bool buffered, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Query, TypedResult, HasParameters, Buffered, Text, KnownParameters
             // takes parameter: <anonymous type: string name>
@@ -494,12 +608,12 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert(buffered is true);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory21.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<string>());
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.Text, commandTimeout.GetValueOrDefault(), CommandFactory27.Instance).QueryBuffered(param, global::Dapper.RowFactory.Inbuilt.Value<string>());
 
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 122, 24)]
-        internal static int Execute27(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute("Interceptors/NpgsqlRewrite.input.cs", 140, 24)]
+        internal static int Execute33(this global::System.Data.IDbConnection cnn, string sql, object? param, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::System.Data.CommandType? commandType)
         {
             // Execute, HasParameters, StoredProcedure, KnownParameters
             // takes parameter: <anonymous type: int id>
@@ -508,7 +622,7 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             global::System.Diagnostics.Debug.Assert((commandType ?? global::Dapper.DapperAotExtensions.GetCommandType(sql)) == global::System.Data.CommandType.StoredProcedure);
             global::System.Diagnostics.Debug.Assert(param is not null);
 
-            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.StoredProcedure, commandTimeout.GetValueOrDefault(), CommandFactory22.Instance).Execute(param);
+            return global::Dapper.DapperAotExtensions.Command(cnn, transaction, sql, global::System.Data.CommandType.StoredProcedure, commandTimeout.GetValueOrDefault(), CommandFactory28.Instance).Execute(param);
 
         }
 
@@ -1719,9 +1833,345 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory19 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
+        private sealed class CommandFactory19 : CommonCommandFactory<global::Foo.Counted>
         {
             internal static readonly CommandFactory19 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                cmd.Parameters.Add(arg0);
+                return cmd;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory20 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory20 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var cmd = new global::Npgsql.NpgsqlCommand("select count(*) from t where id = $1", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                cmd.Parameters.Add(arg0);
+                return cmd;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory21 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory21 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var cmd = new global::Npgsql.NpgsqlCommand("update t set x = 1 where id = $1 returning id", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                cmd.Parameters.Add(arg0);
+                return cmd;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory22 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory22 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlBatch CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                batch.Timeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                global::Npgsql.NpgsqlBatchCommand cmd;
+                cmd = new global::Npgsql.NpgsqlBatchCommand("update t set x = 1 where id = $1");
+                cmd.Parameters.Add(arg0);
+                batch.BatchCommands.Add(cmd);
+                cmd = new global::Npgsql.NpgsqlBatchCommand("select $1");
+                cmd.Parameters.Add(arg0.Clone());
+                batch.BatchCommands.Add(cmd);
+                return batch;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory23 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory23 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static global::Npgsql.NpgsqlCommand CreateNpgsql(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, global::Foo.Counted args)
+            {
+                var cmd = new global::Npgsql.NpgsqlCommand("delete from t where id = $1 returning id", connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+                cmd.CommandTimeout = commandTimeout.GetValueOrDefault();
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                cmd.Parameters.Add(arg0);
+                return cmd;
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory24 : CommonCommandFactory<global::Foo.Counted>
+        {
+            internal static readonly CommandFactory24 Instance = new();
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                global::System.Data.Common.DbParameter p;
+                p = cmd.CreateParameter();
+                p.ParameterName = "Id";
+                p.DbType = global::System.Data.DbType.Int32;
+                p.Direction = global::System.Data.ParameterDirection.Input;
+                p.Value = AsValue(args.Id);
+                ps.Add(p);
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args)
+            {
+                var ps = cmd.Parameters;
+                ps[0].Value = AsValue(args.Id);
+
+            }
+            public override bool RequirePostProcess => true;
+
+            public override void PostProcess(in global::Dapper.UnifiedCommand cmd, global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+                base.PostProcess(in cmd, args, rowCount);
+
+            }
+            public override bool CanPrepare => true;
+
+            // Npgsql: native $n SQL, unnamed parameters; sent as-is
+            internal static void AddNpgsql(global::Npgsql.NpgsqlBatch batch, global::Foo.Counted args)
+            {
+                global::Npgsql.NpgsqlParameter arg0;
+                { // Id
+                    var p = new global::Npgsql.NpgsqlParameter<int>();
+                    p.DbType = global::System.Data.DbType.Int32;
+                    p.Direction = global::System.Data.ParameterDirection.Input;
+                    p.TypedValue = args.Id;
+                    arg0 = p;
+                }
+                global::Npgsql.NpgsqlBatchCommand cmd;
+                cmd = new global::Npgsql.NpgsqlBatchCommand("update t set x = 1 where id = $1");
+                cmd.Parameters.Add(arg0);
+                batch.BatchCommands.Add(cmd);
+            }
+
+            internal static void SetNpgsqlRowCount(global::Foo.Counted args, int rowCount)
+            {
+                args.Rows = rowCount;
+            }
+
+        }
+
+        private sealed class CommandFactory25 : CommonCommandFactory<object?> // <anonymous type: int[] ids>
+        {
+            internal static readonly CommandFactory25 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { ids = default(int[])! }); // expected shape
@@ -1740,16 +2190,16 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory20 : CommonCommandFactory<object>
+        private sealed class CommandFactory26 : CommonCommandFactory<object>
         {
-            internal static readonly CommandFactory20 Instance = new();
+            internal static readonly CommandFactory26 Instance = new();
             public override bool CanPrepare => true;
 
         }
 
-        private sealed class CommandFactory21 : CommonCommandFactory<object?> // <anonymous type: string name>
+        private sealed class CommandFactory27 : CommonCommandFactory<object?> // <anonymous type: string name>
         {
-            internal static readonly CommandFactory21 Instance = new();
+            internal static readonly CommandFactory27 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { name = default(string)! }); // expected shape
@@ -1774,9 +2224,9 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory22 : CommonCommandFactory<object?> // <anonymous type: int id>
+        private sealed class CommandFactory28 : CommonCommandFactory<object?> // <anonymous type: int id>
         {
-            internal static readonly CommandFactory22 Instance = new();
+            internal static readonly CommandFactory28 Instance = new();
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { id = default(int) }); // expected shape
@@ -1850,14 +2300,16 @@ namespace Dapper.Aot.Generated
 
         // one statement: NpgsqlCommand
 
-        public static int Execute(global::Npgsql.NpgsqlCommand command)
+        public static int Execute(global::Npgsql.NpgsqlCommand command, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = OpenIfClosed(connection);
-                return command.ExecuteNonQuery();
+                var result = command.ExecuteNonQuery();
+                rowCount?.Invoke(result);
+                return result;
             }
             finally
             {
@@ -1866,14 +2318,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<int> ExecuteAsync(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<int> ExecuteAsync(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
-                return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                var result = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                rowCount?.Invoke(result);
+                return result;
             }
             finally
             {
@@ -1882,14 +2336,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static object? ExecuteScalar(global::Npgsql.NpgsqlCommand command)
+        public static object? ExecuteScalar(global::Npgsql.NpgsqlCommand command, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = OpenIfClosed(connection);
-                return command.ExecuteScalar();
+                var result = command.ExecuteScalar();
+                rowCount?.Invoke(-1); // as today
+                return result;
             }
             finally
             {
@@ -1898,14 +2354,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<object?> ExecuteScalarAsync(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<object?> ExecuteScalarAsync(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
-                return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                rowCount?.Invoke(-1); // as today
+                return result;
             }
             finally
             {
@@ -1914,13 +2372,13 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TValue ExecuteScalar<TValue>(global::Npgsql.NpgsqlCommand command)
-            => global::Dapper.CommandFactory.Parse<TValue>(ExecuteScalar(command));
+        public static TValue ExecuteScalar<TValue>(global::Npgsql.NpgsqlCommand command, global::System.Action<int>? rowCount = null)
+            => global::Dapper.CommandFactory.Parse<TValue>(ExecuteScalar(command, rowCount));
 
-        public static async global::System.Threading.Tasks.Task<TValue> ExecuteScalarAsync<TValue>(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken)
-            => global::Dapper.CommandFactory.Parse<TValue>(await ExecuteScalarAsync(command, cancellationToken).ConfigureAwait(false));
+        public static async global::System.Threading.Tasks.Task<TValue> ExecuteScalarAsync<TValue>(global::Npgsql.NpgsqlCommand command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
+            => global::Dapper.CommandFactory.Parse<TValue>(await ExecuteScalarAsync(command, cancellationToken, rowCount).ConfigureAwait(false));
 
-        public static global::System.Collections.Generic.List<TRow> QueryBuffered<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, int rowCountHint = 0)
+        public static global::System.Collections.Generic.List<TRow> QueryBuffered<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, int rowCountHint = 0, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -1930,6 +2388,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var results = rowFactory.ReadBuffered(reader, rowCountHint);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return results;
             }
             finally
@@ -1939,7 +2398,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<global::System.Collections.Generic.List<TRow>> QueryBufferedAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, int rowCountHint = 0)
+        public static async global::System.Threading.Tasks.Task<global::System.Collections.Generic.List<TRow>> QueryBufferedAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, int rowCountHint = 0, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -1949,6 +2408,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var results = await rowFactory.ReadBufferedAsync(reader, rowCountHint, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return results;
             }
             finally
@@ -1958,7 +2418,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow QueryFirst<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow QueryFirst<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -1968,6 +2428,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadFirst(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -1977,7 +2438,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow> QueryFirstAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow> QueryFirstAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -1987,6 +2448,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadFirstAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -1996,7 +2458,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow? QueryFirstOrDefault<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow? QueryFirstOrDefault<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2006,6 +2468,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadFirstOrDefault(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2015,7 +2478,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow?> QueryFirstOrDefaultAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow?> QueryFirstOrDefaultAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2025,6 +2488,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadFirstOrDefaultAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2034,7 +2498,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow QuerySingle<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow QuerySingle<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2044,6 +2508,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadSingle(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2053,7 +2518,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow> QuerySingleAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow> QuerySingleAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2063,6 +2528,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadSingleAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2072,7 +2538,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow? QuerySingleOrDefault<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow? QuerySingleOrDefault<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2082,6 +2548,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadSingleOrDefault(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2091,7 +2558,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow?> QuerySingleOrDefaultAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow?> QuerySingleOrDefaultAsync<TRow>(global::Npgsql.NpgsqlCommand command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2101,6 +2568,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadSingleOrDefaultAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2112,14 +2580,16 @@ namespace Dapper.Aot.Generated
 
         // several statements: NpgsqlBatch
 
-        public static int Execute(global::Npgsql.NpgsqlBatch command)
+        public static int Execute(global::Npgsql.NpgsqlBatch command, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = OpenIfClosed(connection);
-                return command.ExecuteNonQuery();
+                var result = command.ExecuteNonQuery();
+                rowCount?.Invoke(result);
+                return result;
             }
             finally
             {
@@ -2128,14 +2598,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<int> ExecuteAsync(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<int> ExecuteAsync(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
-                return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                var result = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                rowCount?.Invoke(result);
+                return result;
             }
             finally
             {
@@ -2144,14 +2616,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static object? ExecuteScalar(global::Npgsql.NpgsqlBatch command)
+        public static object? ExecuteScalar(global::Npgsql.NpgsqlBatch command, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = OpenIfClosed(connection);
-                return command.ExecuteScalar();
+                var result = command.ExecuteScalar();
+                rowCount?.Invoke(-1); // as today
+                return result;
             }
             finally
             {
@@ -2160,14 +2634,16 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<object?> ExecuteScalarAsync(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<object?> ExecuteScalarAsync(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
             try
             {
                 close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
-                return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                rowCount?.Invoke(-1); // as today
+                return result;
             }
             finally
             {
@@ -2176,13 +2652,13 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TValue ExecuteScalar<TValue>(global::Npgsql.NpgsqlBatch command)
-            => global::Dapper.CommandFactory.Parse<TValue>(ExecuteScalar(command));
+        public static TValue ExecuteScalar<TValue>(global::Npgsql.NpgsqlBatch command, global::System.Action<int>? rowCount = null)
+            => global::Dapper.CommandFactory.Parse<TValue>(ExecuteScalar(command, rowCount));
 
-        public static async global::System.Threading.Tasks.Task<TValue> ExecuteScalarAsync<TValue>(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken)
-            => global::Dapper.CommandFactory.Parse<TValue>(await ExecuteScalarAsync(command, cancellationToken).ConfigureAwait(false));
+        public static async global::System.Threading.Tasks.Task<TValue> ExecuteScalarAsync<TValue>(global::Npgsql.NpgsqlBatch command, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
+            => global::Dapper.CommandFactory.Parse<TValue>(await ExecuteScalarAsync(command, cancellationToken, rowCount).ConfigureAwait(false));
 
-        public static global::System.Collections.Generic.List<TRow> QueryBuffered<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, int rowCountHint = 0)
+        public static global::System.Collections.Generic.List<TRow> QueryBuffered<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, int rowCountHint = 0, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2192,6 +2668,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var results = rowFactory.ReadBuffered(reader, rowCountHint);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return results;
             }
             finally
@@ -2201,7 +2678,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<global::System.Collections.Generic.List<TRow>> QueryBufferedAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, int rowCountHint = 0)
+        public static async global::System.Threading.Tasks.Task<global::System.Collections.Generic.List<TRow>> QueryBufferedAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, int rowCountHint = 0, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2211,6 +2688,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var results = await rowFactory.ReadBufferedAsync(reader, rowCountHint, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return results;
             }
             finally
@@ -2220,7 +2698,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow QueryFirst<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow QueryFirst<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2230,6 +2708,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadFirst(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2239,7 +2718,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow> QueryFirstAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow> QueryFirstAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2249,6 +2728,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadFirstAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2258,7 +2738,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow? QueryFirstOrDefault<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow? QueryFirstOrDefault<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2268,6 +2748,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadFirstOrDefault(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2277,7 +2758,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow?> QueryFirstOrDefaultAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow?> QueryFirstOrDefaultAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2287,6 +2768,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadFirstOrDefaultAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2296,7 +2778,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow QuerySingle<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow QuerySingle<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2306,6 +2788,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadSingle(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2315,7 +2798,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow> QuerySingleAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow> QuerySingleAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2325,6 +2808,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadSingleAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2334,7 +2818,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static TRow? QuerySingleOrDefault<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory)
+        public static TRow? QuerySingleOrDefault<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2344,6 +2828,7 @@ namespace Dapper.Aot.Generated
                 using var reader = command.ExecuteReader(global::System.Data.CommandBehavior.SequentialAccess);
                 var result = rowFactory.ReadSingleOrDefault(reader);
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2353,7 +2838,7 @@ namespace Dapper.Aot.Generated
             }
         }
 
-        public static async global::System.Threading.Tasks.Task<TRow?> QuerySingleOrDefaultAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken)
+        public static async global::System.Threading.Tasks.Task<TRow?> QuerySingleOrDefaultAsync<TRow>(global::Npgsql.NpgsqlBatch command, global::Dapper.RowFactory<TRow> rowFactory, global::System.Threading.CancellationToken cancellationToken, global::System.Action<int>? rowCount = null)
         {
             var connection = command.Connection!;
             var close = false;
@@ -2363,6 +2848,7 @@ namespace Dapper.Aot.Generated
                 using var reader = await command.ExecuteReaderAsync(global::System.Data.CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
                 var result = await rowFactory.ReadSingleOrDefaultAsync(reader, cancellationToken).ConfigureAwait(false);
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(reader.RecordsAffected);
                 return result;
             }
             finally
@@ -2376,7 +2862,7 @@ namespace Dapper.Aot.Generated
         // first MoveNext rather than at the call; the args are read then
 
         public static global::System.Collections.Generic.IEnumerable<TRow> QueryUnbuffered<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
-            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlCommand> create, global::Dapper.RowFactory<TRow> rowFactory)
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlCommand> create, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<TArgs, int>? rowCount = null)
         {
             global::Npgsql.NpgsqlCommand? command = null;
             var close = false;
@@ -2390,6 +2876,7 @@ namespace Dapper.Aot.Generated
                     yield return row;
                 }
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(args, reader.RecordsAffected);
             }
             finally
             {
@@ -2401,7 +2888,7 @@ namespace Dapper.Aot.Generated
         /// <param name="argsToken">The args' own token member, if any: used when the consumer passes none (as today).</param>
         public static async global::System.Collections.Generic.IAsyncEnumerable<TRow> QueryUnbufferedAsync<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
             global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlCommand> create, global::Dapper.RowFactory<TRow> rowFactory,
-            global::System.Threading.CancellationToken argsToken, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+            global::System.Threading.CancellationToken argsToken, global::System.Action<TArgs, int>? rowCount = null, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
         {
             if (!cancellationToken.CanBeCanceled) cancellationToken = argsToken;
             global::Npgsql.NpgsqlCommand? command = null;
@@ -2416,6 +2903,7 @@ namespace Dapper.Aot.Generated
                     yield return row;
                 }
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(args, reader.RecordsAffected);
             }
             finally
             {
@@ -2428,7 +2916,7 @@ namespace Dapper.Aot.Generated
         // first MoveNext rather than at the call; the args are read then
 
         public static global::System.Collections.Generic.IEnumerable<TRow> QueryUnbuffered<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
-            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlBatch> create, global::Dapper.RowFactory<TRow> rowFactory)
+            global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlBatch> create, global::Dapper.RowFactory<TRow> rowFactory, global::System.Action<TArgs, int>? rowCount = null)
         {
             global::Npgsql.NpgsqlBatch? command = null;
             var close = false;
@@ -2442,6 +2930,7 @@ namespace Dapper.Aot.Generated
                     yield return row;
                 }
                 while (reader.NextResult()) { }
+                rowCount?.Invoke(args, reader.RecordsAffected);
             }
             finally
             {
@@ -2453,7 +2942,7 @@ namespace Dapper.Aot.Generated
         /// <param name="argsToken">The args' own token member, if any: used when the consumer passes none (as today).</param>
         public static async global::System.Collections.Generic.IAsyncEnumerable<TRow> QueryUnbufferedAsync<TArgs, TRow>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout, TArgs args,
             global::System.Func<global::Npgsql.NpgsqlConnection, global::System.Data.IDbTransaction?, int?, TArgs, global::Npgsql.NpgsqlBatch> create, global::Dapper.RowFactory<TRow> rowFactory,
-            global::System.Threading.CancellationToken argsToken, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+            global::System.Threading.CancellationToken argsToken, global::System.Action<TArgs, int>? rowCount = null, [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
         {
             if (!cancellationToken.CanBeCanceled) cancellationToken = argsToken;
             global::Npgsql.NpgsqlBatch? command = null;
@@ -2468,6 +2957,7 @@ namespace Dapper.Aot.Generated
                     yield return row;
                 }
                 while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+                rowCount?.Invoke(args, reader.RecordsAffected);
             }
             finally
             {
@@ -2476,22 +2966,48 @@ namespace Dapper.Aot.Generated
             }
         }
 
+        /// <summary>Each item's row count: what its own commands affected, as today's batch path reports per item.</summary>
+        private static void PostProcessMulti<TArgs>(global::Npgsql.NpgsqlBatch batch, global::System.Collections.Generic.List<(TArgs Value, int Start)> items,
+            global::System.Action<TArgs, int> rowCount)
+        {
+            var commands = batch.BatchCommands;
+            for (int i = 0; i < items.Count; i++)
+            {
+                int end = i + 1 < items.Count ? items[i + 1].Start : commands.Count;
+                int rows = -1; // none affected rows: as DbBatchCommand.RecordsAffected
+                for (int j = items[i].Start; j < end; j++)
+                {
+                    var affected = commands[j].RecordsAffected;
+                    if (affected >= 0) rows = rows < 0 ? affected : rows + affected;
+                }
+                rowCount(items[i].Value, rows);
+            }
+        }
+
         // multi-exec: the whole list as one batch, as today's path on net6+ (one DbBatch, so
         // all-or-nothing); nothing to do for an empty or null list, and no connection touched
 
         public static int ExecuteMulti<TArgs>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout,
-            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add)
+            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Action<TArgs, int>? rowCount = null)
         {
             if (values is null) return 0;
             using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
             batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
-            foreach (var value in values) add(batch, value);
+            // with a row-count member, remember each item and where its commands start
+            global::System.Collections.Generic.List<(TArgs Value, int Start)>? items = rowCount is null ? null : new();
+            foreach (var value in values)
+            {
+                items?.Add((value, batch.BatchCommands.Count));
+                add(batch, value);
+            }
             if (batch.BatchCommands.Count == 0) return 0;
             var close = false;
             try
             {
                 close = OpenIfClosed(connection);
-                return batch.ExecuteNonQuery();
+                var result = batch.ExecuteNonQuery();
+                if (items is not null) PostProcessMulti(batch, items, rowCount!);
+                return result;
             }
             finally
             {
@@ -2500,18 +3016,26 @@ namespace Dapper.Aot.Generated
         }
 
         public static async global::System.Threading.Tasks.Task<int> ExecuteMultiAsync<TArgs>(global::Npgsql.NpgsqlConnection connection, global::System.Data.IDbTransaction? transaction, int? commandTimeout,
-            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Threading.CancellationToken cancellationToken)
+            global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Threading.CancellationToken cancellationToken, global::System.Action<TArgs, int>? rowCount = null)
         {
             if (values is null) return 0;
             using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
             batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
-            foreach (var value in values) add(batch, value);
+            // with a row-count member, remember each item and where its commands start
+            global::System.Collections.Generic.List<(TArgs Value, int Start)>? items = rowCount is null ? null : new();
+            foreach (var value in values)
+            {
+                items?.Add((value, batch.BatchCommands.Count));
+                add(batch, value);
+            }
             if (batch.BatchCommands.Count == 0) return 0;
             var close = false;
             try
             {
                 close = await OpenIfClosedAsync(connection, cancellationToken).ConfigureAwait(false);
-                return await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                var result = await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                if (items is not null) PostProcessMulti(batch, items, rowCount!);
+                return result;
             }
             finally
             {

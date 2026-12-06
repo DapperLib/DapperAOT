@@ -99,9 +99,11 @@ public class NpgsqlRewriteTests : IntegrationTestsBase
             new Dictionary<string, string> { ["dapper.npgsql_rewrite"] = "true" });
         Assert.Contains("NpgsqlHelpers.ExecuteMulti(npgsql, ", GeneratedCode);
         Assert.Contains("NpgsqlHelpers.QueryUnbuffered(npgsql, ", GeneratedCode);
+        Assert.Contains("SetNpgsqlRowCount", GeneratedCode);
 
         Assert.Equal(today, rewritten);
-        Assert.Equal("2|2|0|23505:0|2|1|0|6|null|one:a|one:a,two:b,four:x,five:,lazy:", rewritten); // and pin what that is
+        Assert.Equal("2|2|0|23505:0|2|1|0|6|null|one:a|one:a,two:b,four:x,five:,lazy:"
+            + "|rc exec 5|rc scalar -1|rc query 3|rc first 2|rc lazy before 0|rc lazy after 1|rc multi 1,0,1", rewritten); // and pin what that is
     }
 
     [Fact]

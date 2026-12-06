@@ -50,6 +50,34 @@ public class NpgsqlParityUsage : IExecutable<string>
         results.Add(connection.QueryFirstOrDefault<string>($"select name from {T} where id = @id", new { id = 99 }) ?? "null");
         results.Add(connection.QuerySingle<string>($"select name || ':' || coalesce(note, '') from {T} where id = @id", new { id = 1 }));
         results.Add(string.Join(",", connection.Query<string>($"select name || ':' || coalesce(note, '') from {T} where id > @min order by id", new { min = 0 })));
+        // [RowCount]: set after the call
+        var counted = new Counted { Id = 1 };
+        connection.Execute($"update {T} set note = 'rc' where id >= @Id", counted);
+        results.Add("rc exec " + counted.Rows);
+        counted = new Counted { Id = 2 };
+        connection.ExecuteScalar<int>($"select count(*) from {T} where id >= @Id", counted);
+        results.Add("rc scalar " + counted.Rows);
+        counted = new Counted { Id = 4 };
+        _ = connection.Query<int>($"update {T} set note = 'q' where id >= @Id returning id", counted).ToList();
+        results.Add("rc query " + counted.Rows);
+        counted = new Counted { Id = 5 };
+        _ = connection.QueryFirstAsync<int>($"update {T} set note = 'f' where id >= @Id; select @Id", counted).GetAwaiter().GetResult();
+        results.Add("rc first " + counted.Rows);
+        counted = new Counted { Id = 6 };
+        var pending = connection.Query<int>($"update {T} set note = 'u' where id >= @Id returning id", counted, buffered: false);
+        results.Add("rc lazy before " + counted.Rows);
+        _ = pending.ToList();
+        results.Add("rc lazy after " + counted.Rows);
+        var items = new List<Counted> { new() { Id = 1 }, new() { Id = 99 }, new() { Id = 2 } };
+        connection.Execute($"update {T} set note = 'm' where id = @Id", items);
+        results.Add("rc multi " + string.Join(",", items.Select(x => x.Rows)));
+
         return string.Join("|", results);
     }
+}
+
+public class Counted
+{
+    public int Id { get; set; }
+    [RowCount] public int Rows { get; set; }
 }
