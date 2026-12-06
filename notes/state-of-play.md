@@ -158,10 +158,11 @@ list `Dapper` and `marc.gravell`, so which identity pushes changes nothing a con
 
 ## Adjacent things not to lose
 
-- **PostgreSQL build-time rewriting is planned, not started.** [postgresql.md](postgresql.md)
+- **PostgreSQL build-time rewriting: phase 1 under way** (one draft tranche, #243 on branch `pgsql/tokenizer`: the tokenizer, and the opt-in (`dapper.npgsql_rewrite`) emitted Npgsql arm, single statements and `NpgsqlBatch`; see the Progress section of the note). [postgresql.md](postgresql.md)
   has the design and phases: rewrite `@name` to `$n`, then multi-statement SQL into `NpgsqlBatch`,
   plus a stretch goal of query shape (parameters, columns, cardinality) from a tokenizer that may be
   shared across dialects. Direction decided 2026-12-05 (see its Decisions section); #84 is the prior art.
+  Backlog: per-provider docs pages, with Npgsql rewrite benchmarks (see the note's **Next**).
 - **net48 is unverified since #216 and #214.** Both changed interceptor goldens, and that leg
   cannot run on Linux. One Windows run settles it; until then, the `.output.netfx.*` files went
   in on reasoning rather than on a green run.

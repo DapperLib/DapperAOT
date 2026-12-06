@@ -16,7 +16,8 @@ public sealed partial class DapperInterceptorGenerator
         EquatableArray<MethodParam> methodParameters,
         CommandFactoryState factories,
         string? fixedSql,
-        AdditionalCommandState? additionalCommandState)
+        AdditionalCommandState? additionalCommandState,
+        NpgsqlPlan? npgsql = null)
     {
         if (!flags.HasAny(OperationFlags.Execute))
         {
@@ -35,11 +36,23 @@ public sealed partial class DapperInterceptorGenerator
 
         void WriteMultiExecExpression(ParamPlan elementType, string castType)
         {
+            // once: GetIndex counts cached instances
+            int factoryIndex = -1;
+            int? factorySubIndex = null;
+            if (flags.HasAny(OperationFlags.HasParameters))
+            {
+                factoryIndex = factories.GetIndex(elementType, map, cache, additionalCommandState, out factorySubIndex, npgsql);
+            }
+            if (npgsql is { IsMulti: true } && factoryIndex >= 0)
+            {
+                WriteNpgsqlMultiArm(sb, flags, methodParameters, castType, factoryIndex, FindRowCountMember(elementType) is not null);
+            }
+
             // return Command<type>
             sb.Append("return global::Dapper.DapperAotExtensions.Command");
 
             // return Command<type>(...).
-            WriteBatchCommandArguments(elementType);
+            WriteBatchCommandArguments(elementType, factoryIndex, factorySubIndex);
 
             // return Command<type>(...).ExecuteAsync((cast)param, ...);
             bool isAsync = flags.HasAny(OperationFlags.Async);
@@ -56,7 +69,7 @@ public sealed partial class DapperInterceptorGenerator
             sb.Append(");").NewLine();
         }
 
-        void WriteBatchCommandArguments(ParamPlan elementType)
+        void WriteBatchCommandArguments(ParamPlan elementType, int factoryIndex, int? factorySubIndex)
         {
             // cnn, transaction, sql
             sb.Append("(cnn, ").Append(Forward(methodParameters, "transaction")).Append(", ");
@@ -95,8 +108,7 @@ public sealed partial class DapperInterceptorGenerator
             // commandFactory
             if (flags.HasAny(OperationFlags.HasParameters))
             {
-                var index = factories.GetIndex(elementType, map, cache, additionalCommandState, out var subIndex);
-                sb.Append("CommandFactory").Append(index).Append(".Instance").Append(subIndex);
+                sb.Append("CommandFactory").Append(factoryIndex).Append(".Instance").Append(factorySubIndex);
             }
             else
             {

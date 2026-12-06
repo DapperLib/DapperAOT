@@ -56,7 +56,8 @@ namespace Dapper.AOT.Test
             StringBuilder? diagnosticsTo = null,
             [CallerMemberName] string? name = null,
             string? fileName = null,
-            Action<T>? initializer = null
+            Action<T>? initializer = null,
+            IReadOnlyDictionary<string, string>? globalOptions = null
             ) where T : class, IIncrementalGenerator, new()
         {
             void OutputDiagnostic(Diagnostic d)
@@ -87,7 +88,8 @@ namespace Dapper.AOT.Test
             ShowDiagnostics("Input code", inputCompilation, diagnosticsTo, "CS8795", "CS1701", "CS1702");
 
             // Create the driver that will control the generation, passing in our generator
-            GeneratorDriver driver = CSharpGeneratorDriver.Create([generator.AsSourceGenerator()], parseOptions: RoslynTestHelpers.ParseOptionsLatestLangVer);
+            GeneratorDriver driver = CSharpGeneratorDriver.Create([generator.AsSourceGenerator()], parseOptions: RoslynTestHelpers.ParseOptionsLatestLangVer,
+                optionsProvider: globalOptions is null ? null : new GlobalOptionsProvider(globalOptions));
 
             // Run the generation pass
             // (Note: the generator driver itself is immutable, and all calls return an updated version of the driver that you should use for subsequent calls)

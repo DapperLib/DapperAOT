@@ -10,6 +10,7 @@
         <None Update="BatchInsertBenchmarks.txt" DependentUpon="BatchInsertBenchmarks.cs" />
         <None Update="ListIterationBenchmarks.txt" DependentUpon="ListIterationBenchmarks.cs" />
         <None Update="QueryBenchmarks.txt" DependentUpon="QueryBenchmarks.cs" />
+        <None Update="NpgsqlRewriteBenchmarks.txt" DependentUpon="NpgsqlRewriteBenchmarks.cs" />
 
         <PackageReference Include="Dapper.AOT" />
         <PackageReference Include="Dapper" />

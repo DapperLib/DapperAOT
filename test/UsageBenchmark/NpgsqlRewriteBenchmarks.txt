@@ -1,0 +1,17 @@
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26340.10147)
+AMD Ryzen 9 7900X 4.70GHz, 1 CPU, 24 logical and 12 physical cores
+.NET SDK 11.0.100
+  [Host]     : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v4
+  DefaultJob : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v4
+
+PostgreSQL 17 (postgres:17-alpine, Docker Desktop), Npgsql 10.0.2; the machine was not otherwise idle, so read Mean as round-trip-dominated, and Allocated as exact.
+
+| Method                 | Categories                  | Mean     | Error   | StdDev  | Ratio | RatioSD | Allocated | Alloc Ratio |
+| QueryNamed             | Query, one statement        | 541.0 us | 7.64 us | 7.14 us |  1.00 |    0.02 |   1.46 KB |        1.00 |
+| QueryRewritten         | Query, one statement        | 539.8 us | 7.30 us | 6.47 us |  1.00 |    0.02 |   1.09 KB |        0.74 |
+|                        |                             |          |         |         |       |         |           |             |
+| QueryNamedAsync        | Query, one statement, async | 554.0 us | 7.59 us | 7.10 us |  1.00 |    0.02 |   2.39 KB |        1.00 |
+| QueryRewrittenAsync    | Query, one statement, async | 562.6 us | 8.08 us | 7.16 us |  1.02 |    0.02 |      2 KB |        0.84 |
+|                        |                             |          |         |         |       |         |           |             |
+| TwoStatementsNamed     | Two statements              | 598.6 us | 6.11 us | 5.42 us |  1.00 |    0.01 |   2.11 KB |        1.00 |
+| TwoStatementsRewritten | Two statements              | 601.8 us | 9.11 us | 7.11 us |  1.01 |    0.01 |   1.94 KB |        0.92 |

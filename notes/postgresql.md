@@ -138,14 +138,57 @@ agnostic arm, and a release cycle as opt-in. The spelling (a `[module: ...]` att
 property, or both) follows the declarative-config position in
 [typehandler-registration.md](typehandler-registration.md) ❓.
 
-To verify, not assume:
+**Verified (2026-12-05), batch against today's multi-statement command.** The comparison was a
+named multi-statement `NpgsqlCommand` (today's path) against an `NpgsqlBatch` with one
+positional command per statement. It ran on Npgsql 6.0.13, 8.0.9 and 10.0.2 against
+PostgreSQL 17.11. Everything Dapper observes is identical:
 
-- `RecordsAffected` totals for `Execute`, compared with today's multi-statement behaviour;
-- result-set order for `Query` (first result set), and later `QueryMultiple`, which maps
-  naturally onto batch commands;
-- multi-exec (`Execute(sql, list)`), where each element contributes K batch commands;
-- `PostgresException.BatchCommand` now being populated: an observable improvement, worth
-  documenting.
+- `ExecuteNonQuery` gives the same total. A `SELECT` contributes nothing, and the batch also
+  exposes per-command `RecordsAffected` (`[2,1,-1,1]`).
+- The reader gives the same result sets in the same order, skipping statements that return no
+  rows, with the same `RecordsAffected` total.
+- A failure mid-way with no explicit transaction rolls back the earlier statements in both
+  cases: both run as one implicit transaction.
+- `ExecuteScalar` reads the first row of the first result set in both.
+- The one difference is an improvement. On 6.x and 8.x, `PostgresException.BatchCommand`
+  names the failing statement on the batch and is empty on the command. On 10.0.2 it is null
+  for both.
+
+Still open: multi-exec (`Execute(sql, list)`), where each element contributes K batch commands,
+and `QueryMultiple`.
+
+**Direction (2026-12-05): emit the Npgsql arm; don't bend the factory.** The AOT runtime's
+command-shaping layer is an implementation detail and may be over-abstracted for this:
+`CommandFactory<T>`, `Command<T>`, `UnifiedCommand` and thread-static reuse. Removing
+boilerplate in favour of generated code is acceptable. The phase-1 slice already shows the
+cost of fitting in: `[CacheCommand]` declines because reuse resets `CommandText`, and the
+parameter shape is chosen inside `AddParameters` by a runtime test. So the Npgsql path should
+become an emitted arm at the top of the interceptor:
+`if (cnn is NpgsqlConnection npgsql) { ... } else { <today's call, unchanged> }`.
+
+- **Inside the arm:**
+  - build an `NpgsqlCommand` (one statement) or an `NpgsqlBatch` (several) directly;
+  - add typed `NpgsqlParameter<T>` with no names and no boxing;
+  - set transaction and timeout;
+  - open-if-closed, execute, and read.
+- **Testing the connection is fine here.** We create the command ourselves from it, and a
+  wrapped connection is not an `NpgsqlConnection`, so it takes the unchanged arm. That is the
+  intent of design rule 4.
+- **Reuse only what earns it:**
+  - the generated `RowFactory<T>` (column tokenizing and binding: the valuable part);
+  - type-handler and `DbString` helpers;
+  - a small open/close helper, by extracting the logic in `SyncCommandState` /
+    `AsyncCommandState`, which today take a `DbCommand`.
+
+  Leave `Command<T>`, `CommandFactory<T>` and `UnifiedCommand` out of the arm.
+- **Consequences:**
+  - the phase-1 factory slice (#244) becomes a stepping stone. Its rewriter, bound names,
+    toggle, goldens and integration harness carry over; the factory `GetCommand` override and
+    the `positional ? "" : name` naming are then replaced by the arm;
+  - lifting `[CacheCommand]` in factory form is no longer worth doing;
+  - numbering can go back to first appearance per statement, because the arm owns parameter
+    order.
+- **The toggle is unchanged:** the arm is the opt-in emitted-bodies path described above.
 
 **Phase 3: "no runtime rewriting needed" as a checkable property.**
 
@@ -170,8 +213,8 @@ story that Dapper.AOT inherits, rather than an AOT oversight. Verified against c
   is `NpgsqlConnection` (Dapper `FeatureSupport.cs`, as of `ec9d15a`). The whole list then becomes
   **one array parameter** named `ids`, and the SQL text is left alone;
 - **so `where id in @ids` on a plain Npgsql connection becomes `in $1`, which is invalid SQL.**
-  PostgreSQL users have to write `= any(@ids)` today ❓ (the error is expected from the grammar;
-  pin it with an integration test before relying on it);
+  PostgreSQL users have to write `= any(@ids)` today. Pinned: `VanillaInListIsInvalidOnNpgsql`
+  gets `42601` (syntax error at `$1`);
 - **and wrapped connections behave differently.** The check reads the connection's type name and
   does not unwrap, so through MiniProfiler and similar wrappers, `FeatureSupport` returns
   `Default` and the list *is* expanded to `in (@ids1, @ids2, ...)`, which works. The same code is
@@ -189,15 +232,244 @@ Two consequences, in order:
    fails, and gives one SQL shape whatever the list size, which is a plan-cache win. The
    semantics need pinning by tests, not argument:
    - empty list: `= ANY('{}')` is false and `<> ALL('{}')` is true, matching what vanilla's
-     expanded form gives through a wrapper ❓;
-   - lists containing null: `x not in (..., null)` and `x <> ALL(array[..., null])` should both
-     yield null ❓;
+     expanded form gives through a wrapper (pinned against PostgreSQL);
+   - lists containing null: `x not in (..., null)` and `x <> ALL(array[..., null])` both yield
+     null, and `in` / `= ANY` agree too (pinned);
    - the `in @ids unknown` suffix and the `?ids?` pseudo-positional form decline;
    - `Settings.PadListExpansions` and `InListStringSplitCount` do not apply on this arm, because
      vanilla does not reach them on Npgsql either.
 
    Whether this lands as default or opt-in follows from how vanilla treats it. Vanilla never
-   produces working SQL here, so default-on is defensible ❓ (decide when phase 4 is reached).
+   produces working SQL here, so it is on wherever the rewrite is (`dapper.npgsql_rewrite`).
+
+   **Landed** (branch `pgsql/next`, ahead of the phase order, since it was small): both
+   consequences. A list member is one unnamed parameter, `Value = AsValue((object?)x)`, which is
+   vanilla's `SanitizeParameterValue` for a list. The rewriter takes per-name list flags; a
+   list placeholder right after `in` / `not in` (comments aside) is rewritten as above, and
+   anywhere else is a plain `$n`. `in @x unknown` declines (`UnsupportedListSyntax`). The
+   integration test compares every shape with vanilla's expanded SQL on the same rows.
+   Precedence: `IN` binds tighter than comparison operators, so `a = b in @x` now reads as
+   `a = b = any($1)`, which is a syntax error; vanilla's `in $1` was one already, so nothing that
+   worked changes meaning. Non-constant SQL still declines, so there `in @ids` still fails on
+   Npgsql, as with vanilla.
+
+## Progress
+
+**Phase 1, first slice (all of phase 1 so far is one draft tranche, #243, on branch `pgsql/tokenizer`):** the tokenizer and the rewrite as a
+pure function, not yet wired into the generator.
+
+- `SqlAnalysis/Lexing/SqlTokenizer.cs`: one lexer, with `SqlDialect` switching the differences.
+  `PostgreSql` (the server's lexing, Npgsql's placeholder spellings), `SQLite` and `General` exist; only PostgreSQL has a consumer.
+- `SqlAnalysis/Lexing/NpgsqlRewriter.cs`: SQL plus Dapper's bound names gives either statements
+  with `$n` text and the bound index behind each `$k`, or a decline reason.
+- `NpgsqlRewriterTests`: hand-written cases, each also checked against Npgsql's own
+  `SqlQueryParser` by reflection, plus a seeded fuzz corpus of 50k inputs per run. Set
+  `DAPPERAOT_FUZZ=iterations[,seed]` for a local soak. Clean against Npgsql 10.0.2 (net8/net10)
+  and 8.0.9 (net48); 4M inputs over seeds 1-4 at the time of writing, about 42% compared and the
+  rest declined (mostly random fragments leaving quotes open).
+
+**The target is correct lexing; Npgsql is the oracle, not the specification.** An earlier cut of
+this branch mirrored Npgsql's parser exactly, including where it is wrong. That was the wrong goal:
+failing identically is not equivalence worth having. The position now:
+
+- the tokenizer lexes PostgreSQL as the server does. Npgsql's placeholder *spellings* (`@x`,
+  `:x`, names as Npgsql reads them, and a placeholder naming no parameter left as written) are
+  kept, because they decide what is rewritten in valid SQL; `a[1:2]` is safe because of the
+  last one;
+- where Npgsql's parser and the server disagree, the rewriter **declines**
+  (`NpgsqlRewriteDecline.NpgsqlMisparse`). It does not emit the correct reading, because a
+  wrapped connection still goes through Npgsql's parser, and behaviour must not depend on
+  wrapping. Declining keeps today's behaviour, bug included;
+- the differential tests therefore treat any divergence as news: our bug, or a new Npgsql one to
+  classify. 4M fuzzed inputs (seeds 1-4) find nothing outside the known cases.
+
+**Known Npgsql misparses** (8.0.9 and 10.0.2, confirmed through the harness):
+
+| case | what Npgsql does | does it matter? |
+| --- | --- | --- |
+| a statement after a top-level `;` starting with `@`, `:`, `$` or `E'` | treats that first character as preceded by itself (its `SemiColon` state leaves `ch` there), so `select 1; @a` is sent as `@a` with nothing bound | no: no valid statement starts that way, so the server rejects it either way |
+| a doubled quote inside `E'...'` | ends the escape string at `''` and scans the rest as a plain string. `E'it''s \' @a'` (one literal to the server) is sent as `E'it''s \' $1'` with `a` bound | **yes: valid SQL silently changed.** Confirmed against PostgreSQL 17.11: the server accepts it and an `INSERT` stores `it's ' $1`, where `psql` stores `it's ' @a`; a real placeholder after the literal goes unrewritten. Reported as npgsql#6788, fix proposed as npgsql#6789. Keep declining until a fixed Npgsql is the floor we support |
+
+One thing first suspected as a quirk is not one: straight after a quoted run there is no
+"previous character", so `$q$..$q$$t$` opens a second dollar quote. Npgsql and the server agree
+on that; it was this branch's first tokenizer that got it wrong.
+
+**Declines at present:** unterminated runs; an unbalanced `)`; native `$1` mixed with rewritten
+names; bound names differing only by case; empty statements (`;;`); a plain `'...'` string
+containing a backslash (it depends on `standard_conforming_strings`, which only the server
+knows); an `E'...'` string with a backslash in any but the clear spellings; and the known Npgsql
+misparses above.
+
+**Phase 1, second slice:** the
+rewrite wired into the generator, opt-in.
+
+- **Toggle:** the global analyzer option `dapper.npgsql_rewrite = true` (`.globalconfig` /
+  `.editorconfig`). It also needs `Npgsql.NpgsqlBatch` to resolve (Npgsql 6+, by symbol). There is no
+  MSBuild property yet: the package ships no `CompilerVisibleProperty` props, so that spelling
+  waits on the declarative-config decision above.
+- **Shape:** a qualifying call-site's factory gets a `PositionalSql` constant. Its `GetCommand`
+  calls `base.GetCommand` and then, `if (cmd is NpgsqlCommand)`, swaps in the native text.
+  `AddParameters` names each parameter `positional ? "" : "name"` under the same test. One test,
+  on the command, decides both; a wrapped connection's command fails it and keeps today's named
+  path whole.
+- **Deviation from the plan above: numbered in bound order, not first appearance.** `$k` is
+  the k-th parameter the factory adds (`NpgsqlRewriter.TryRewriteInBoundOrder`), so
+  `AddParameters` keeps its order, and the index-based `UpdateParameters` stays valid. No
+  `ParamOrder` is needed, and the rewritten text is the only new key: it joins the interceptor
+  group key and the factory key, so sites share a factory only when their rewritten text is
+  identical. The cost of bound order: every bound name must be referenced, because a positional
+  command sends every parameter it holds. A member Dapper's regex finds only in a comment or
+  literal therefore declines (`UnreferencedParameter`).
+- **Declines in this slice**, beyond the rewriter's own list:
+  - non-`Text` command types;
+  - no parameters, or a deferred map;
+  - multi-exec (collection args);
+  - `[CacheCommand]`: reuse resets `CommandText` to the original;
+  - `IncludeLocation`: the `-- path#line` prefix;
+  - `GetRowParser`;
+  - members included per execution (`Include(...)`);
+  - expandable (`in @ids`) and `ICustomQueryParameter` members;
+  - non-input directions;
+  - more than one statement (phase 2).
+- **Tests:**
+  - `Interceptors/NpgsqlRewrite.input.cs` golden (option set by a leading `// option: k=v`
+    line, which the harness now reads), with rewritten and declined sites side by side. The test
+    compilation now references Npgsql, and every existing golden is unchanged by it.
+  - `RewritesInBoundOrder` / `DeclinesInBoundOrder`.
+  - In the fuzz loop, a bound-order differential: with each `$k` read as the name it binds, the
+    text must equal Npgsql's, and Npgsql must send exactly the bound set. A 1M soak (seed 7)
+    compared 80k inputs with no divergence.
+  - `Dapper.AOT.Test.Integration/NpgsqlRewriteTests`: generated code compiled and run against
+    PostgreSQL 15 (Testcontainers). Parameter order differs from SQL order, and an `@id` inside
+    a literal survives.
+
+**Third slice: the emitted Npgsql arm.** It replaces the second slice's factory override, per the direction under phase 2. Each
+qualifying interceptor starts with
+`if (cnn is NpgsqlConnection npgsql && transaction is null or NpgsqlTransaction) return NpgsqlHelpers.X(CommandFactoryN.CreateNpgsql(npgsql, transaction, commandTimeout, param), ...);`,
+followed by today's call, unchanged.
+
+- **`CreateNpgsql`:** a static method on the site's command factory, placed there for the
+  inherited `AsValue` / `SetValueWithDefaultSize` / `Cast`.
+  - It builds one `NpgsqlCommand`, or an `NpgsqlBatch` with one `NpgsqlBatchCommand` per
+    statement.
+  - `$k` is numbered by first appearance, restarting per statement, as Npgsql numbers it.
+  - Each referenced member gets one unnamed `NpgsqlParameter`; a later statement that needs it
+    again gets `.Clone()`.
+  - A bound member the SQL never references is not added, which is what Npgsql's named path does
+    too, so the second slice's `UnreferencedParameter` decline is gone, and so is the bound-order
+    mode.
+  - Parameter configuration is shared with the named path through `WriteParameterBody`
+    (extracted from `WriteArgs`), so values convert identically.
+- **`NpgsqlHelpers`:** an in-generation file (`InGeneration/NpgsqlHelpers.cs`), emitted only
+  when used.
+  - Identical overloads for `NpgsqlCommand` and `NpgsqlBatch`: open-if-closed / execute / read /
+    drain / dispose / close.
+  - Shapes: `Execute`, `ExecuteScalar` (and `<T>`), `QueryBuffered`, and the first/single
+    shapes, each sync and async.
+- **Runtime:** reader-level `RowFactory<T>.ReadBuffered[Async]` and sync
+  `ReadFirst` / `ReadSingle` (and their `OrDefault` forms), extracted from what `Command<T>`
+  does inline. `Command<T>` is not yet refactored onto them.
+- **Mirrored on purpose:** the timeout, `CommandTimeout = commandTimeout.GetValueOrDefault()`,
+  matches today's named path (#229), so fixing #229 fixes both arms.
+- **Now supported:** multi-statement SQL (phase 2's batch, on the arm) and `[CacheCommand]`
+  sites (the arm builds its own command; the fallback keeps its cache).
+- **Still declines:**
+  - non-`Text` command types;
+  - no parameters, or a deferred map;
+  - multi-exec;
+  - `IncludeLocation`;
+  - `GetRowParser`;
+  - `[CommandProperty]` sites, and a module-level custom `[CommandFactory]`;
+  - Type-based (`concreteType`) APIs;
+  - unbuffered, or "either", queries;
+  - cancellation and `[RowCount]` members;
+  - per-execution includes;
+  - `in @ids` and custom parameters;
+  - output parameters;
+  - the rewriter's own declines.
+- **Tests:**
+  - the `NpgsqlRewrite` golden (rewritten and declined sites side by side, one statement and a
+    batch);
+  - `RowFactoryReaderTests`;
+  - `Dapper.AOT.Test.Integration/NpgsqlRewriteTests` against PostgreSQL 15: one statement, a
+    batch with a repeated member, scalar, first-or-default, and async through a batch whose
+    first statement returns no rows;
+  - the net48 test compilation now also references the `netstandard` and `System.Data.Common`
+    facades, which Npgsql 8 (netstandard2.0) needs.
+
+**Fourth slice: typed parameters** (branch `pgsql/next`). An input member with no handler,
+not a `DbString`, whose type is a non-nullable `bool` / `short` / `int` / `long` / `float` /
+`double` / `decimal` / `Guid` / `DateTime` / `DateTimeOffset` / `TimeSpan`, is built as
+`NpgsqlParameter<T>` with `TypedValue` set: no boxing. The `DbType` etc. are set exactly as
+before, so Npgsql resolves the same type. Everything else (nullables and reference types, whose
+`DBNull` and size handling lives in `AsValue` / `SetValueWithDefaultSize`; enums; handlers) is
+unchanged. `.Clone()` of a typed parameter in a batch is covered end to end.
+
+**Cancellation members.** A `CancellationToken` member is not a parameter. The factory gets a
+static `GetNpgsqlCancellation(args)` (today's `GetCancellationToken`, without an instance), and
+the async arm passes it; an explicit token that can cancel would win, as in today's
+`Command<T>`. Checked end to end: a `pg_sleep(10)` is cancelled at 200 ms.
+
+**Unbuffered queries.** `Query(buffered: false)`, `QueryUnbufferedAsync`, and "either" (a
+non-constant `buffered`, flagged as neither, emitted as `buffered ? <buffered> : <unbuffered>`, as
+`Command<T>.Query` decides). The helpers are iterators that take the args and
+`CreateNpgsql` as a static method group (cached delegate), so the command is built and the
+connection opened on the first `MoveNext`, as today, not at the call. Async: a consumer's
+`WithCancellation` token wins, else the args' own token member, as `Command<T>`. The read loop is
+runtime `RowFactory<T>.ReadUnbuffered[Async]`. Checked end to end: an unbuffered
+`insert ...; select` has not run before enumeration and has after.
+
+**Multi-exec.** `Execute(sql, list)` / `ExecuteAsync`: the whole list as one `NpgsqlBatch`, each
+item adding one batch command per statement via the factory's `AddNpgsql(batch, item)`;
+`NpgsqlHelpers.ExecuteMulti[Async]` owns the batch, opens if closed, and returns 0 for an empty or
+null list without touching the connection. Only where the target's `DbConnection` has
+`CanCreateBatch` (net6+), because that is where today's path also sends one `DbBatch` (so
+all-or-nothing is unchanged); elsewhere today runs one command per item, and stays. Detection is
+by that member, not the `DbBatch` type, which Npgsql's netstandard2.0 build polyfills (found by
+the net48 golden). Declines `[BatchSize]` (sequential or chunked: today's business) and element
+token members. Transaction and timeout are applied as in #240; today's batch path ignores both
+until #240 lands (#233).
+
+**Async: arrays only.** Today's async multi-exec batches only `TArgs[]`; its `List`,
+`IEnumerable`, `ImmutableArray`, `ReadOnlyMemory` and `IAsyncEnumerable` overloads have the batch
+call commented out and run one command per item (not all-or-nothing). So the arm takes async
+sites only when the cast type is an array; the parity test has an async `List` with a failing
+item (today keeps the earlier row; so must we), and fails if the gate is removed. Also: today's
+async batch path never opens a closed connection (`InvalidOperationException: Connection is not
+open`, verified 2026-12-06; sync opens it), where the arm opens it. Both raised on #240.
+
+Found on the way: today's multi-exec with **several statements per item fails on Npgsql**. It
+puts the whole SQL in each `DbBatchCommand`, and Npgsql allows one statement per batch command
+(`NotSupportedException`). The rewrite splits them, so it works. Pinned by
+`MultiStatementMultiExecFailsOnTodaysPath`, which runs the same user code both ways.
+
+**Parity.** `SameAnswersAsTodaysPath` compiles one user-code file without and then with the
+option, on a fresh table each time, and requires identical answers: multi-exec (including a
+failing item rolling back its batch), several statements in one call, unbuffered laziness,
+single rows and scalars.
+
+**`[RowCount]` members.** Set after the call, as today's `PostProcess` sets them, with the same
+number: rows affected for `Execute`; -1 for a scalar; `RecordsAffected` once the reader is
+consumed for queries (unbuffered: only after full enumeration); per item for multi-exec, from
+that item's own batch commands (summed when it has several statements, -1 if none reported).
+Not set when the call fails. The factory gets a static `SetNpgsqlRowCount(args, rowCount)`;
+each helper takes an optional `rowCount` callback, so sites without the member are unchanged.
+Anonymous args cannot carry the attribute, so they still decline. The parity test covers every
+shape, and the answers match today's path.
+
+**Next:**
+- `[BatchSize]` multi-exec (chunking, once #240 settles the semantics);
+- refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
+- the analyzer diagnostics from the tokens, and the SQLite probe.
+- **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how
+  the provider is indicated (a statically known connection type, `[SqlSyntax]`,
+  `dapper.sqlsyntax` / `<Dapper_SqlSyntax>`; today all in `docs/sqlsyntax.md`, the natural
+  starting point to split); and what is specific to that database. SQL Server: the rich TSQL
+  analyzers. PostgreSQL: the native `$n` rewrite and `NpgsqlBatch`, how to enable them
+  (`dapper.npgsql_rewrite`), and **real benchmark data** for why it should be preferred:
+  throughput and allocations, rewritten versus named, one statement and several.
+  `test/UsageBenchmark` already references BenchmarkDotNet, Npgsql and Testcontainers.PostgreSql,
+  so the harness exists; numbers come from a real run, not estimates.
 
 ## Stretch goal: query shape from the tokenizer
 
