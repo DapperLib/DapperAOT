@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ../NpgsqlBenchmark/Calls.cs, built with Dapper.AOT and the Npgsql rewrite; see NpgsqlBenchmark.csproj -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <SignAssembly>False</SignAssembly>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Dapper.AOT</InterceptorsNamespaces>
+    <DefineConstants>$(DefineConstants);REWRITTEN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NpgsqlBenchmark/Calls.cs" Link="Calls.cs" />
+    <GlobalAnalyzerConfigFiles Include="rewrite.globalconfig" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../../src/Dapper.AOT/Dapper.AOT.csproj" />
+    <ProjectReference Include="../../src/Dapper.AOT.Analyzers/Dapper.AOT.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

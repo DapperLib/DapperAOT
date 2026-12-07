@@ -15,4 +15,8 @@ to TSQL / SQL Server). There are multiple ways of letting the tools know more (i
 
 For options 3 & 4, The "known values" are the names from the [`SqlSyntax`](https://github.com/DapperLib/DapperAOT/blob/main/src/Dapper.AOT/SqlSyntax.cs) enumeration, evaluated case-insensitively.
 
-At the current time, only the `SqlServer` option provides enhanced syntax analysis.
+What each provider adds:
+
+- [SQL Server](/sqlserver): T-SQL parsing and analysis (the `DAP2xx` rules);
+- [PostgreSQL](/postgresql): the opt-in native SQL rewrite, which sends `$1`-style SQL (and batches) instead of
+  having Npgsql rewrite `@name` on every execution.

@@ -1,0 +1,26 @@
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26340.10147)
+AMD Ryzen 9 7900X 4.70GHz, 1 CPU, 24 logical and 12 physical cores
+.NET SDK 11.0.100
+  [Host]     : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v4
+  DefaultJob : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v4
+
+
+PostgreSQL 17 (postgres:17-alpine, Docker Desktop, same machine), Npgsql 10.0.2, Dapper 2.1.79. Mean is round-trip-dominated; Allocated is exact.
+
+| Method                    | Categories                  | Mean       | Error    | StdDev   | Ratio | RatioSD | Allocated | Alloc Ratio |
+|-------------------------- |---------------------------- |-----------:|---------:|---------:|------:|--------:|----------:|------------:|
+| MultiExecVanilla          | Multi-exec, 10 rows         | 5,484.2 μs | 65.50 μs | 61.27 μs |  1.00 |    0.02 |    6120 B |        1.00 |
+| MultiExecAot              | Multi-exec, 10 rows         |   854.4 μs |  6.37 μs |  5.64 μs |  0.16 |    0.00 |    9480 B |        1.55 |
+| MultiExecAotRewritten     | Multi-exec, 10 rows         |   858.7 μs |  6.73 μs |  5.97 μs |  0.16 |    0.00 |    6680 B |        1.09 |
+|                           |                             |            |          |          |       |         |           |             |
+| QueryVanilla              | Query, one statement        |   548.2 μs |  7.39 μs |  6.92 μs |  1.00 |    0.02 |    1152 B |        1.00 |
+| QueryAot                  | Query, one statement        |   544.0 μs |  6.44 μs |  5.38 μs |  0.99 |    0.02 |    1016 B |        0.88 |
+| QueryAotRewritten         | Query, one statement        |   547.2 μs |  6.37 μs |  5.96 μs |  1.00 |    0.02 |     696 B |        0.60 |
+|                           |                             |            |          |          |       |         |           |             |
+| QueryVanillaAsync         | Query, one statement, async |   568.3 μs |  6.30 μs |  5.89 μs |  1.00 |    0.01 |    2472 B |        1.00 |
+| QueryAotAsync             | Query, one statement, async |   570.0 μs |  6.34 μs |  5.62 μs |  1.00 |    0.01 |    2530 B |        1.02 |
+| QueryAotRewrittenAsync    | Query, one statement, async |   565.8 μs |  4.85 μs |  4.30 μs |  1.00 |    0.01 |    1844 B |        0.75 |
+|                           |                             |            |          |          |       |         |           |             |
+| TwoStatementsVanilla      | Two statements              |   600.7 μs |  7.44 μs |  6.96 μs |  1.00 |    0.02 |    1231 B |        1.00 |
+| TwoStatementsAot          | Two statements              |   598.5 μs |  9.18 μs |  7.67 μs |  1.00 |    0.02 |    1142 B |        0.93 |
+| TwoStatementsAotRewritten | Two statements              |   598.0 μs |  8.42 μs |  7.88 μs |  1.00 |    0.02 |    1447 B |        1.18 |

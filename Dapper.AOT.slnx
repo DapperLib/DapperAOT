@@ -25,6 +25,9 @@
     <Project Path="test/Dapper.AOT.Test.Integration.Executables/Dapper.AOT.Test.Integration.Executables.csproj" />
     <Project Path="test/Dapper.AOT.Test.Integration/Dapper.AOT.Test.Integration.csproj" />
     <Project Path="test/Dapper.AOT.Test/Dapper.AOT.Test.csproj" />
+    <Project Path="test/NpgsqlBenchmark/NpgsqlBenchmark.csproj" />
+    <Project Path="test/NpgsqlBenchmark.Aot/NpgsqlBenchmark.Aot.csproj" />
+    <Project Path="test/NpgsqlBenchmark.AotRewritten/NpgsqlBenchmark.AotRewritten.csproj" />
     <Project Path="test/UsageBenchmark/UsageBenchmark.csproj" />
     <Project Path="test/UsageLinker/UsageLinker.csproj" />
     <Project Path="test/UsageVanilla/UsageVanilla.csproj" />

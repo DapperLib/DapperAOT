@@ -461,15 +461,15 @@ shape, and the answers match today's path.
 - `[BatchSize]` multi-exec (chunking, once #240 settles the semantics);
 - refactor `Command<T>`'s reads onto the new `RowFactory<T>` helpers;
 - the analyzer diagnostics from the tokens, and the SQLite probe.
-- **docs (backlog, requested 2026-12-05): a page per key provider.** Each covers core usage; how
-  the provider is indicated (a statically known connection type, `[SqlSyntax]`,
-  `dapper.sqlsyntax` / `<Dapper_SqlSyntax>`; today all in `docs/sqlsyntax.md`, the natural
-  starting point to split); and what is specific to that database. SQL Server: the rich TSQL
-  analyzers. PostgreSQL: the native `$n` rewrite and `NpgsqlBatch`, how to enable them
-  (`dapper.npgsql_rewrite`), and **real benchmark data** for why it should be preferred:
-  throughput and allocations, rewritten versus named, one statement and several.
-  `test/UsageBenchmark` already references BenchmarkDotNet, Npgsql and Testcontainers.PostgreSql,
-  so the harness exists; numbers come from a real run, not estimates.
+- **docs (requested 2026-12-05): a page per key provider.** First cut landed:
+  `docs/postgresql.md` (the rewrite: what, how to enable, what declines, end-to-end numbers) and
+  `docs/sqlserver.md` (T-SQL analysis), linked from `docs/readme.md` and `docs/sqlsyntax.md`.
+  The numbers come from `test/NpgsqlBenchmark`: one `Calls.cs` compiled three times (vanilla in
+  the exe with no generator; `NpgsqlBenchmark.Aot`; `NpgsqlBenchmark.AotRewritten` with the
+  option in a `GlobalAnalyzerConfigFiles` item), against Testcontainers PostgreSQL 17; results in
+  `NpgsqlBenchmarks.txt`. `dotnet run -c Release -- --verify` runs each call once, three ways.
+  Not in `Build.csproj`, like `test/Usage*`. `test/UsageBenchmark/NpgsqlRewriteBenchmarks`
+  (raw ADO.NET, isolating Npgsql's cost) stays as the lower-level view.
 
 ## Stretch goal: query shape from the tokenizer
 
