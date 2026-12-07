@@ -184,20 +184,24 @@ public sealed partial class DapperInterceptorGenerator
                 .Append(declaredType).Append(" args)").Indent().NewLine();
         }
 
-        // timeout: as the named path does today (see #229), so the two arms cannot differ
+        // timeout: as the named path does today (see #229), so the two arms cannot differ.
+        // Created through the connection, as the named path is: Npgsql hands back the instance
+        // the connection recycled from the last one disposed, where a constructor allocates anew
         if (multi)
         {
             // created by the helper
         }
         else if (batch)
         {
-            sb.Append("var batch = new global::Npgsql.NpgsqlBatch(connection, (").Append(NpgsqlTransactionType).Append("?)transaction);").NewLine()
+            sb.Append("var batch = connection.CreateBatch();").NewLine()
+                .Append("batch.Transaction = (").Append(NpgsqlTransactionType).Append("?)transaction;").NewLine()
                 .Append("batch.Timeout = commandTimeout.GetValueOrDefault();").NewLine();
         }
         else
         {
-            sb.Append("var cmd = new global::Npgsql.NpgsqlCommand(").AppendVerbatimLiteral(statements[0].Text).Append(", connection, (")
-                .Append(NpgsqlTransactionType).Append("?)transaction);").NewLine()
+            sb.Append("var cmd = connection.CreateCommand();").NewLine()
+                .Append("cmd.CommandText = ").AppendVerbatimLiteral(statements[0].Text).Append(";").NewLine()
+                .Append("cmd.Transaction = (").Append(NpgsqlTransactionType).Append("?)transaction;").NewLine()
                 .Append("cmd.CommandTimeout = commandTimeout.GetValueOrDefault();").NewLine();
         }
 

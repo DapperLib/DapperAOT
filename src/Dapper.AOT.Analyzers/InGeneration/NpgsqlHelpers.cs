@@ -718,7 +718,8 @@ namespace Dapper.Aot.Generated
             global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Action<TArgs, int>? rowCount = null)
         {
             if (values is null) return 0;
-            using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+            using var batch = connection.CreateBatch(); // recycled by the connection, where a constructor allocates anew
+            batch.Transaction = (global::Npgsql.NpgsqlTransaction?)transaction;
             batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
             // with a row-count member, remember each item and where its commands start
             global::System.Collections.Generic.List<(TArgs Value, int Start)>? items = rowCount is null ? null : new();
@@ -746,7 +747,8 @@ namespace Dapper.Aot.Generated
             global::System.Collections.Generic.IEnumerable<TArgs>? values, global::System.Action<global::Npgsql.NpgsqlBatch, TArgs> add, global::System.Threading.CancellationToken cancellationToken, global::System.Action<TArgs, int>? rowCount = null)
         {
             if (values is null) return 0;
-            using var batch = new global::Npgsql.NpgsqlBatch(connection, (global::Npgsql.NpgsqlTransaction?)transaction);
+            using var batch = connection.CreateBatch(); // recycled by the connection, where a constructor allocates anew
+            batch.Transaction = (global::Npgsql.NpgsqlTransaction?)transaction;
             batch.Timeout = commandTimeout.GetValueOrDefault(); // as the single-command arm (#229)
             // with a row-count member, remember each item and where its commands start
             global::System.Collections.Generic.List<(TArgs Value, int Start)>? items = rowCount is null ? null : new();
