@@ -1310,13 +1310,8 @@ internal static class Inspection
     /// </summary>
     public static bool IsSpecialCaseAllowedResultType(ITypeSymbol? type)
     {
-        // byte[] or sbyte[] are basically blobs
-        if (type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte or SpecialType.System_SByte })
-        {
-            return true;
-        }
-
-        return false;
+        // Arrays can be returned as a single value by the data provider.
+        return type is IArrayTypeSymbol;
     }
 
     public static DbType? IdentifyDbType(ITypeSymbol? type, out string? readerMethod)
