@@ -17,7 +17,8 @@ public sealed partial class DapperInterceptorGenerator
         CommandFactoryState factories,
         string? fixedSql,
         AdditionalCommandState? additionalCommandState,
-        NpgsqlPlan? npgsql = null)
+        NpgsqlPlan? npgsql = null,
+        LiteralPlan? literals = null)
     {
         if (!flags.HasAny(OperationFlags.Execute))
         {
@@ -41,7 +42,7 @@ public sealed partial class DapperInterceptorGenerator
             int? factorySubIndex = null;
             if (flags.HasAny(OperationFlags.HasParameters))
             {
-                factoryIndex = factories.GetIndex(elementType, map, cache, additionalCommandState, out factorySubIndex, npgsql);
+                factoryIndex = factories.GetIndex(elementType, map, cache, additionalCommandState, out factorySubIndex, npgsql, literals);
             }
             if (npgsql is { IsMulti: true } && factoryIndex >= 0)
             {

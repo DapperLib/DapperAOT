@@ -60,6 +60,21 @@ the named member rendered as a SQL literal**, not a parameter. Rules (from
 Primary use cases: constants the query optimizer should see (e.g. `where Type = {=Active}`),
 and providers/positions where parameters are not allowed.
 
+**Generator (branch `aot/literals`, 2026-12-07):** tokens found with the shared lexer
+(`SqlLiteralTokens.Find`: not inside strings or comments; on a doubtful token, every pattern
+match, as vanilla). Constant SQL is split at build time into a `LiteralPlan` (part of the factory
+identity) and the factory's `AddParameters`/`UpdateParameters` write
+`cmd.CommandText = string.Concat(seg0, value0, ...)`: bool `? "1" : "0"`, numerics
+`ToString(InvariantCulture)`, anything else `SqlMapper.Format` (so enums, nullables, lists and
+the string rejection are vanilla's own). SQL known only at run time: the factory calls
+`CommandFactory.InjectLiterals` (Dapper.AOT links the shared lexer), with a generated
+name-to-text lambda over the members `Format` could accept. A token naming no member stays as
+written. Multi-exec writes each row's own text (vanilla reuses the first row's); the run-time
+path inherits vanilla's behaviour there, since it reads back `CommandText`.
+The run-time check is per call, so it is a single inlined `SqlLiteralTokens.MayContain` scan
+(search for `{`, then check for `=`; spans down-level via `SQLLEXING_SPANS`). Measured on 1k of
+SQL with no token: 13ns on net10 (was 37ns) and 35ns on net481 (was 225ns).
+
 **AOT today:** the SQL analyzer recognizes the token (it substitutes `@name` before parsing,
 `TSqlProcessor.cs:42`), and `Dapper.AOT/Internal/CompiledRegex.cs` carries the same regex —
 but nothing in the runtime library or generated code appears to consume it. Assume ❌ until a

@@ -134,7 +134,7 @@ non-public members, and the "has no meaning" APIs warning - all in §7.
 | `DbString` | ✅ | — | — | DAP048 nudges to `[DbValue]`; keep the Dapper spelling, the corpus uses it |
 | output / return params via `[DbValue(Direction=...)]` | ⚠️ | — | — | AOT spelling works; Dapper spelling rides on `DynamicParameters` above |
 | list expansion (`in @ids`) | ✅ | — | — | delegates to vanilla's `PackListParameters`, which owns the whole contract (rewrite, empty form, padding, split, DbString items). Self-binding guards: no command caching, no multi-exec, not alongside output params. [tokens.md](tokens.md) §2 |
-| literal injection (`{=name}`) | ❌ ❓ | med | low-med | formatting rules compile-time decidable. [tokens.md](tokens.md) §3 |
+| literal injection (`{=name}`) | ✅ (branch `aot/literals`) | med | low-med | build-time splice for constant SQL, `InjectLiterals` at run time otherwise. [tokens.md](tokens.md) §3 |
 | pseudo-positional (`?foo?`) | ❌ ❓ | low | med | OleDb/Access corner. [tokens.md](tokens.md) §4 |
 | enum / nullable / `char` / `Guid` params | ⚠️❓ | med | low | verify edge conversions vs Dapper |
 | param filtering (only bind members named in SQL) + `SupportLegacyParameterTokens` | ✅ (regex) | med | low | AOT filters like vanilla (same over-inclusion in strings/comments; DAP236 flags it). Decided 2026-12-07: with the shared lexer, both stop binding string/comment-only members when the lexer vouches (tokens.md §5). Legacy-token detection in AOT unverified |

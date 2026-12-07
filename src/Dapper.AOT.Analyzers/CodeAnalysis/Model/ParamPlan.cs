@@ -164,13 +164,15 @@ internal readonly struct ParamMember : IEquatable<ParamMember>
     public string TypeName { get; } // emitted (Append) form, for Parse<T> in post-process
     public string NonNullTypeName { get; } // MakeNonNullable form: the type-handler match key
     public bool IsNullableValueType { get; } // Nullable<T>: the handler takes the T
+    public LiteralFormat LiteralFormat { get; } // how {=name} formats this member
 
     private ParamMember(bool isMapped, bool isCancellation, bool isRowCount, string codeName, string dbName,
         ParameterDirection direction, bool isDbString, bool isExpandable, bool isCustom, bool isValueType,
         bool hasDbType, string? dbTypeName, int? effectiveSize,
         bool useSetValueWithDefaultSize, byte? precision, byte? scale, string typeName,
-        string nonNullTypeName, bool isNullableValueType)
+        string nonNullTypeName, bool isNullableValueType, LiteralFormat literalFormat)
     {
+        LiteralFormat = literalFormat;
         IsMapped = isMapped;
         IsCancellation = isCancellation;
         IsRowCount = isRowCount;
@@ -196,7 +198,7 @@ internal readonly struct ParamMember : IEquatable<ParamMember>
     {
         if (!member.IsMapped)
         {
-            return new(false, false, false, "", "", default, false, false, false, false, false, null, null, false, null, null, "", "", false);
+            return new(false, false, false, "", "", default, false, false, false, false, false, null, null, false, null, null, "", "", false, default);
         }
         var dbType = member.GetDbType(out _);
         var size = member.TryGetValue<int>("Size");
@@ -226,8 +228,20 @@ internal readonly struct ParamMember : IEquatable<ParamMember>
             member.TryGetValue<byte>("Precision"), member.TryGetValue<byte>("Scale"),
             CodeWriter.GetAppendTypeName(member.CodeType!),
             CodeWriter.GetAppendTypeName(Inspection.MakeNonNullable(member.CodeType!)),
-            member.CodeType!.IsValueType && member.CodeType is INamedTypeSymbol { IsGenericType: true, ConstructedFrom.SpecialType: SpecialType.System_Nullable_T });
+            member.CodeType!.IsValueType && member.CodeType is INamedTypeSymbol { IsGenericType: true, ConstructedFrom.SpecialType: SpecialType.System_Nullable_T },
+            GetLiteralFormat(member.CodeType!));
     }
+
+    // vanilla's literal formatting (SqlMapper.Format): bool as 1/0, numbers in the invariant
+    // culture, anything else (nullables, enums, lists, ...) through Format itself
+    private static LiteralFormat GetLiteralFormat(ITypeSymbol type) => type.SpecialType switch
+    {
+        SpecialType.System_Boolean => LiteralFormat.Boolean,
+        SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16
+            or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64
+            or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal => LiteralFormat.Invariant,
+        _ => LiteralFormat.Format,
+    };
 
     public bool Equals(ParamMember other) => IsMapped == other.IsMapped
         && IsCancellation == other.IsCancellation
@@ -238,6 +252,7 @@ internal readonly struct ParamMember : IEquatable<ParamMember>
         && IsDbString == other.IsDbString
         && IsExpandable == other.IsExpandable
         && IsCustom == other.IsCustom
+        && LiteralFormat == other.LiteralFormat
         && IsValueType == other.IsValueType
         && HasDbType == other.HasDbType
         && string.Equals(DbTypeName, other.DbTypeName, StringComparison.Ordinal)
@@ -251,4 +266,15 @@ internal readonly struct ParamMember : IEquatable<ParamMember>
 
     public override bool Equals(object? obj) => obj is ParamMember other && Equals(other);
     public override int GetHashCode() => IsMapped ? StringComparer.Ordinal.GetHashCode(CodeName) : 0;
+}
+
+/// <summary>How a member is formatted when injected as a literal (<c>{=name}</c>).</summary>
+internal enum LiteralFormat : byte
+{
+    /// <summary><c>global::Dapper.SqlMapper.Format(value)</c>, exactly as vanilla Dapper.</summary>
+    Format,
+    /// <summary><c>1</c> or <c>0</c>.</summary>
+    Boolean,
+    /// <summary><c>value.ToString(CultureInfo.InvariantCulture)</c>.</summary>
+    Invariant,
 }

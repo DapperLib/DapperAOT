@@ -10,6 +10,8 @@
         <Deterministic>true</Deterministic>
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
+        <!-- System.Memory is referenced down-level, so the shared lexer may use spans everywhere -->
+        <DefineConstants>$(DefineConstants);SQLLEXING_SPANS</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
@@ -29,6 +31,9 @@
         <None Include="../Dapper.AOT.Analyzers/bin/$(Configuration)/netstandard2.0/Dapper.AOT.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet" Visible="true" />
         <None Include="../Dapper.AOT.Analyzers/bin/$(Configuration)/netstandard2.0/Microsoft.SqlServer.TransactSql.ScriptDom.dll" Pack="true" PackagePath="analyzers/dotnet" Visible="true" />
         <None Include="../../docs/readme.md" Link="readme.md" Pack="true" PackagePath="/" />
+
+        <!-- the shared SQL lexer, as internal source: literal injection for SQL known only at run time -->
+        <Compile Include="../Dapper.SqlLexing.Sources/*.cs" Link="Internal/Lexing/%(Filename)%(Extension)" />
 
         <Compile Update="CommandT.*.cs">
             <DependentUpon>CommandT.cs</DependentUpon>

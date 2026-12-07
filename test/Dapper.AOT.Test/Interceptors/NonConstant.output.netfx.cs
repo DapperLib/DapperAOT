@@ -56,6 +56,13 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { A = default(int), B = default(int), C = default(int) }); // expected shape
+                cmd.CommandText = InjectLiterals(cmd.CommandText, cmd.CommandType, global::Dapper.SqlSyntax.General, typed, (__name, __args) =>
+                {
+                    if (string.Equals(__name, "A", global::System.StringComparison.OrdinalIgnoreCase)) return __args.A.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    if (string.Equals(__name, "B", global::System.StringComparison.OrdinalIgnoreCase)) return __args.B.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    if (string.Equals(__name, "C", global::System.StringComparison.OrdinalIgnoreCase)) return __args.C.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    return null;
+                });
                 var ps = cmd.Parameters;
                 global::System.Data.Common.DbParameter p;
                 var sql = cmd.CommandText;
@@ -97,6 +104,13 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { A = default(int), B = default(int), C = default(int) }); // expected shape
+                cmd.CommandText = InjectLiterals(cmd.CommandText, cmd.CommandType, global::Dapper.SqlSyntax.General, typed, (__name, __args) =>
+                {
+                    if (string.Equals(__name, "A", global::System.StringComparison.OrdinalIgnoreCase)) return __args.A.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    if (string.Equals(__name, "B", global::System.StringComparison.OrdinalIgnoreCase)) return __args.B.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    if (string.Equals(__name, "C", global::System.StringComparison.OrdinalIgnoreCase)) return __args.C.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    return null;
+                });
                 var ps = cmd.Parameters;
                 var sql = cmd.CommandText;
                 var commandType = cmd.CommandType;

@@ -236,13 +236,14 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
 
             var additionalState = AdditionalCommandState.Parse(Inspection.GetSymbol(ctx, op), map, null);
+            var literals = GetLiteralPlan(ctx, op, flags, sql, parameterMap, parameterPlan);
 
             Debug.Assert(!flags.HasAny(OperationFlags.DoNotGenerate), "should have already exited");
             int languageVersion = ctx.Node.SyntaxTree.Options is CSharpParseOptions csOptions ? (int)csOptions.LanguageVersion : -1;
             return new SuccessSourceState(new LocationSnapshot(location), InterceptorFilePath(ctx, location), languageVersion,
                 ProjectMethod(op.TargetMethod), flags, sql,
                 RowPlan.Create(resultType, additionalState?.QueryColumns ?? default),
-                parameterPlan, parameterMap, additionalState);
+                parameterPlan, parameterMap, additionalState, literals);
         }
         catch (Exception ex)
         {
@@ -253,6 +254,26 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
             catch { } // best effort only
             return new FaultSourceState(loc, ex);
+        }
+
+        // Dapper's {=name} literal injection: split at build time for constant SQL; for SQL only
+        // known at run time, the factory finds the tokens itself. A DynamicParameters bag does
+        // its own (vanilla) injection
+        static LiteralPlan? GetLiteralPlan(in ParseState ctx, IInvocationOperation op, OperationFlags flags, string? sql, string parameterMap, ParamPlan? parameterPlan)
+        {
+            if (!flags.HasAny(OperationFlags.HasParameters) || parameterPlan is null || parameterPlan.IsDynamicBag) return null;
+            var element = parameterPlan is { IsCollection: true, Element: { } e } ? e : parameterPlan;
+            var syntax = DapperAnalyzer.GetBindingSyntax(ctx, op);
+            if (parameterMap == "?")
+            {
+                foreach (var member in element.Members)
+                {
+                    if (LiteralPlan.CanInject(member)) return LiteralPlan.Deferred((int)syntax);
+                }
+                return null;
+            }
+            return flags.HasAny(OperationFlags.Text) && !string.IsNullOrWhiteSpace(sql)
+                ? LiteralPlan.Create(sql!, SqlTools.GetDialect(syntax), element) : null;
         }
 
         static string BuildParameterMap(in ParseState ctx, IInvocationOperation op, string? sql, ref OperationFlags flags, MemberMap? map, Location loc, out SqlParseOutputFlags parseFlags)
@@ -589,7 +610,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         foreach (var grp in ctx.Nodes.OfType<SuccessSourceState>().Where(x => !x.Flags.HasAny(OperationFlags.DoNotGenerate)).GroupBy(x => x.Group(TryGetNpgsqlPlan(x, env)), CommonComparer.Instance))
         {
             // first, try to resolve the helper method that we're going to use for this
-            var (flags, method, parameterPlan, parameterMap, _, additionalCommandState, npgsql) = grp.Key;
+            var (flags, method, parameterPlan, parameterMap, _, additionalCommandState, npgsql, literals) = grp.Key;
             const bool useUnsafe = false;
             int usageCount = 0;
 
@@ -699,9 +720,9 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             {
                 WriteGetRowParser(sb, resultPlan, readers, grp.Key.Flags);
             }
-            else if (!TryWriteMultiExecImplementation(sb, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, fixedSql, additionalCommandState, npgsql))
+            else if (!TryWriteMultiExecImplementation(sb, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, fixedSql, additionalCommandState, npgsql, literals))
             {
-                WriteSingleImplementation(sb, method, resultPlan, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, readers, fixedSql, additionalCommandState, npgsql);
+                WriteSingleImplementation(sb, method, resultPlan, flags, commandTypeMode, parameterPlan, grp.Key.ParameterMap, grp.Key.UniqueLocation is not null, methodParameters, factories, readers, fixedSql, additionalCommandState, npgsql, literals);
             }
 
             sb.Outdent().NewLine().NewLine();
@@ -759,7 +780,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
         foreach (var tuple in factories)
         {
-            WriteCommandFactory(ctx, baseCommandFactory, sb, tuple.Plan, tuple.Index, tuple.Map, tuple.CacheCount, tuple.AdditionalCommandState, tuple.Npgsql);
+            WriteCommandFactory(ctx, baseCommandFactory, sb, tuple.Plan, tuple.Index, tuple.Map, tuple.CacheCount, tuple.AdditionalCommandState, tuple.Npgsql, tuple.Literals);
         }
 
         // last, because only now do we know which registrations the emitted code actually reached
@@ -815,7 +836,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             .Append(".GetRowParser(reader, startIndex, length, returnNullIfFirstMissing);").NewLine();
     }
 
-    private static void WriteCommandFactory(in GenerateState ctx, string baseFactory, CodeWriter sb, ParamPlan type, int index, string map, int cacheCount, AdditionalCommandState? additionalCommandState, NpgsqlPlan? npgsql = null)
+    private static void WriteCommandFactory(in GenerateState ctx, string baseFactory, CodeWriter sb, ParamPlan type, int index, string map, int cacheCount, AdditionalCommandState? additionalCommandState, NpgsqlPlan? npgsql = null, LiteralPlan? literals = null)
     {
         var declaredType = type.DeclaredType;
         sb.Append("private ").Append(cacheCount <= 1 ? "sealed" : "abstract").Append(" class CommandFactory").Append(index).Append(" : ")
@@ -865,19 +886,23 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             return;
         }
         var flags = WriteArgsFlags.None;
-        if (string.IsNullOrWhiteSpace(map))
+        if (string.IsNullOrWhiteSpace(map) && literals is null)
         {
             flags = WriteArgsFlags.CanPrepare;
         }
         else
         {
             sb.Append("public override void AddParameters(in global::Dapper.UnifiedCommand cmd, ").Append(declaredType).Append(" args)").Indent().NewLine();
-            WriteArgs(in ctx, type, sb, WriteArgsMode.Add, map, ref flags);
+            WriteArgs(in ctx, type, sb, WriteArgsMode.Add, map, ref flags, literals);
             sb.Outdent().NewLine();
 
             sb.Append("public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, ").Append(declaredType).Append(" args)").Indent().NewLine();
-            WriteArgs(in ctx, type, sb, WriteArgsMode.Update, map, ref flags);
+            WriteArgs(in ctx, type, sb, WriteArgsMode.Update, map, ref flags, literals);
             sb.Outdent().NewLine();
+            if (literals is { IsDeferred: false })
+            {
+                flags &= ~WriteArgsFlags.CanPrepare; // the text differs per call
+            }
 
             if ((flags & (WriteArgsFlags.NeedsRowCount | WriteArgsFlags.NeedsPostProcess)) != 0)
             {
@@ -1472,6 +1497,76 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         }
     }
 
+    /// <summary>
+    /// Dapper's <c>{=name}</c>: for constant SQL, the text concatenated from its build-time
+    /// segments; otherwise, the tokens found and formatted at run time.
+    /// </summary>
+    private static void WriteLiteralInjection(CodeWriter sb, LiteralPlan literals, EquatableArray<ParamMember> members, string source)
+    {
+        bool usesFormat = false;
+        if (literals.IsDeferred)
+        {
+            foreach (var member in members)
+            {
+                if (LiteralPlan.CanInject(member) && member.LiteralFormat == LiteralFormat.Format) usesFormat = true;
+            }
+        }
+        else
+        {
+            foreach (var name in literals.Members)
+            {
+                if (FindMember(name).LiteralFormat == LiteralFormat.Format) usesFormat = true;
+            }
+        }
+        if (usesFormat) sb.Append("#pragma warning disable CS0618 // literal injection: this *is* the library usage").NewLine();
+
+        if (literals.IsDeferred)
+        {
+            sb.Append("cmd.CommandText = InjectLiterals(cmd.CommandText, cmd.CommandType, global::Dapper.SqlSyntax.")
+                .Append(((SqlSyntax)literals.Syntax).ToString()).Append(", ").Append(source).Append(", (__name, __args) =>").Indent().NewLine();
+            foreach (var member in members)
+            {
+                if (!LiteralPlan.CanInject(member)) continue;
+                sb.Append("if (string.Equals(__name, ").AppendVerbatimLiteral(member.CodeName).Append(", global::System.StringComparison.OrdinalIgnoreCase)) return ");
+                AppendLiteral(sb, member, "__args").Append(";").NewLine();
+            }
+            sb.Append("return null;").Outdent().Append(");").NewLine();
+        }
+        else
+        {
+            sb.Append("cmd.CommandText = string.Concat(");
+            for (int i = 0; i < literals.Segments.Length; i++)
+            {
+                if (i != 0)
+                {
+                    AppendLiteral(sb, FindMember(literals.Members[i - 1]), source).Append(", ");
+                }
+                if (literals.Segments[i].Length != 0 || i == 0)
+                {
+                    sb.AppendVerbatimLiteral(literals.Segments[i]).Append(", ");
+                }
+            }
+            sb.RemoveLast(2).Append(");").NewLine();
+        }
+        if (usesFormat) sb.Append("#pragma warning restore CS0618").NewLine();
+
+        ParamMember FindMember(string codeName)
+        {
+            foreach (var member in members)
+            {
+                if (member.IsMapped && member.CodeName == codeName) return member;
+            }
+            throw new InvalidOperationException("Literal member not found: " + codeName);
+        }
+
+        static CodeWriter AppendLiteral(CodeWriter sb, in ParamMember member, string source) => member.LiteralFormat switch
+        {
+            LiteralFormat.Boolean => sb.Append("(").Append(source).Append(".").Append(member.CodeName).Append(" ? \"1\" : \"0\")"),
+            LiteralFormat.Invariant => sb.Append(source).Append(".").Append(member.CodeName).Append(".ToString(global::System.Globalization.CultureInfo.InvariantCulture)"),
+            _ => sb.Append("global::Dapper.SqlMapper.Format(").Append(source).Append(".").Append(member.CodeName).Append(")"),
+        };
+    }
+
     [Flags]
     enum WriteArgsFlags
     {
@@ -1490,7 +1585,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         GetCancellationToken
     }
 
-    private static void WriteArgs(in GenerateState ctx, ParamPlan? parameterType, CodeWriter sb, WriteArgsMode mode, string map, ref WriteArgsFlags flags)
+    private static void WriteArgs(in GenerateState ctx, ParamPlan? parameterType, CodeWriter sb, WriteArgsMode mode, string map, ref WriteArgsFlags flags, LiteralPlan? literals = null)
     {
         if (parameterType is null)
         {
@@ -1514,6 +1609,11 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         int parameterIndex = 0;
         var planMembers = parameterType.Members;
         if (planMembers.IsEmpty) return;
+
+        if (literals is not null && mode is WriteArgsMode.Add or WriteArgsMode.Update)
+        {
+            WriteLiteralInjection(sb, literals, planMembers, source);
+        }
 
         // Add mode uses a shared "p" local, declared at method scope because the per-member
         // Include(...) guards each open their own block; a factory whose members all expand
@@ -2083,12 +2183,14 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         public RowPlan? ResultPlan { get; }
         public ParamPlan? ParameterPlan { get; }
         public AdditionalCommandState? AdditionalCommandState { get; }
+        public LiteralPlan? Literals { get; }
 
         public SuccessSourceState(in LocationSnapshot location, string interceptorFilePath, int languageVersion,
             InterceptedMethod method, OperationFlags flags, string? sql,
             RowPlan? resultPlan, ParamPlan? parameterPlan, string parameterMap,
-            AdditionalCommandState? additionalCommandState) : base(location)
+            AdditionalCommandState? additionalCommandState, LiteralPlan? literals) : base(location)
         {
+            Literals = literals;
             InterceptorFilePath = interceptorFilePath;
             LanguageVersion = languageVersion;
             Flags = flags;
@@ -2102,8 +2204,8 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
         // npgsql: a call-site rewritten for Npgsql carries its own statements, so it only
         // shares an interceptor (and factory) with sites whose rewritten form is identical
-        public (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) Group(NpgsqlPlan? npgsql)
-            => new(Flags, Method, ParameterPlan, ParameterMap, (Flags & (OperationFlags.CacheCommand | OperationFlags.IncludeLocation)) == 0 ? null : Location, AdditionalCommandState, npgsql);
+        public (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql, LiteralPlan? Literals) Group(NpgsqlPlan? npgsql)
+            => (Flags, Method, ParameterPlan, ParameterMap, (Flags & (OperationFlags.CacheCommand | OperationFlags.IncludeLocation)) == 0 ? null : Location, AdditionalCommandState, npgsql, Literals);
 
         public bool Equals(SuccessSourceState? other) => other is not null
             && Location.Equals(other.Location)
@@ -2115,7 +2217,8 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             && Method.Equals(other.Method)
             && Equals(ResultPlan, other.ResultPlan)
             && Equals(ParameterPlan, other.ParameterPlan)
-            && Equals(AdditionalCommandState, other.AdditionalCommandState);
+            && Equals(AdditionalCommandState, other.AdditionalCommandState)
+            && Equals(Literals, other.Literals);
         public override bool Equals(object? obj) => Equals(obj as SuccessSourceState);
         public override int GetHashCode()
         {
@@ -2127,7 +2230,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
     }
     private sealed class CommonComparer :
         IComparer<LocationSnapshot>,
-        IEqualityComparer<(OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql)>
+        IEqualityComparer<(OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql, LiteralPlan? Literals)>
     {
         public static readonly CommonComparer Instance = new();
         private CommonComparer() { }
@@ -2149,16 +2252,17 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
         public bool Equals(
 
-            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) x,
-            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) y) => x.Flags == y.Flags
+            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql, LiteralPlan? Literals) x,
+            (OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql, LiteralPlan? Literals) y) => x.Flags == y.Flags
                 && x.ParameterMap == y.ParameterMap
                 && x.Method.Equals(y.Method)
                 && Equals(x.ParameterPlan, y.ParameterPlan)
                 && Nullable.Equals(x.UniqueLocation, y.UniqueLocation)
                 && Equals(x.AdditionalCommandState, y.AdditionalCommandState)
-                && Equals(x.Npgsql, y.Npgsql);
+                && Equals(x.Npgsql, y.Npgsql)
+                && Equals(x.Literals, y.Literals);
 
-        public int GetHashCode((OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql) obj)
+        public int GetHashCode((OperationFlags Flags, InterceptedMethod Method, ParamPlan? ParameterPlan, string ParameterMap, LocationSnapshot? UniqueLocation, AdditionalCommandState? AdditionalCommandState, NpgsqlPlan? Npgsql, LiteralPlan? Literals) obj)
         {
             var hash = (int)obj.Flags;
             hash *= -47;
