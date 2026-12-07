@@ -39,7 +39,11 @@ public abstract class IntegrationTestsBase
     {
     }
     
-    protected TResult ExecuteInterceptedUserCode<TExecutable, TResult>(IDbConnection dbConnection)
+    /// <summary>The generated source from the last <see cref="ExecuteInterceptedUserCode"/>.</summary>
+    protected string GeneratedCode { get; private set; } = "";
+
+    protected TResult ExecuteInterceptedUserCode<TExecutable, TResult>(IDbConnection dbConnection,
+        IReadOnlyDictionary<string, string>? globalOptions = null)
     {
         var userSourceCode = ReadUserSourceCode<TExecutable>();
         
@@ -61,6 +65,8 @@ public abstract class IntegrationTestsBase
                 // dependencies
                 MetadataReference.CreateFromFile(typeof(Enumerable).Assembly.Location),
                 MetadataReference.CreateFromFile(typeof(System.Data.Common.DbConnection).Assembly.Location), // System.Data.Common
+                MetadataReference.CreateFromFile(typeof(Npgsql.NpgsqlConnection).Assembly.Location), // Npgsql, for its build-time rewrite
+                MetadataReference.CreateFromFile(typeof(System.ComponentModel.Component).Assembly.Location), // NpgsqlCommand is a Component
                 
                 // Additional stuff required by Dapper.AOT generators
                 MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location), // System.Collections
@@ -72,8 +78,10 @@ public abstract class IntegrationTestsBase
         InterceptorRecorderResolver.Register(interceptorRecorder);
         
         var generator = new DapperInterceptorGenerator(withInterceptionRecording: true);
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { generator.AsSourceGenerator() }, parseOptions: InterceptorSupportedParseOptions);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new[] { generator.AsSourceGenerator() }, parseOptions: InterceptorSupportedParseOptions,
+            optionsProvider: globalOptions is null ? null : new GlobalOptionsProvider(globalOptions));
         _ = driver.RunGeneratorsAndUpdateCompilation(inputCompilation, out var outputCompilation, out var diagnostics);
+        GeneratedCode = string.Concat(outputCompilation.SyntaxTrees.Skip(1).Select(static tree => tree.ToString()));
         
         var assembly = outputCompilation.CompileToAssembly();
         var type = assembly.GetTypes().Single(t => t.FullName == typeof(TExecutable).FullName);

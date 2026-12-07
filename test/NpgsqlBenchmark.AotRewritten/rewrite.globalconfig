@@ -1,0 +1,4 @@
+is_global = true
+
+# the only difference from NpgsqlBenchmark.Aot
+dapper.npgsql_rewrite = true

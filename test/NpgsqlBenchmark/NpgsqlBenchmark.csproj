@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    End to end: vanilla Dapper, Dapper.AOT, and Dapper.AOT with the Npgsql rewrite
+    (dapper.npgsql_rewrite), making the same calls against PostgreSQL in a container
+    (Testcontainers, so Docker is needed). Calls.cs is compiled here without the generator
+    (vanilla), and by the two sibling libraries with it, so only the build differs.
+
+    Deliberately not listed in Build.csproj, matching test/Usage*, so it costs CI nothing.
+    Run it with `dotnet run -c Release` from this directory.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <SignAssembly>False</SignAssembly>
+    <DefineConstants>$(DefineConstants);VANILLA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="NpgsqlBenchmarks.txt" DependentUpon="NpgsqlBenchmarks.cs" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <ProjectReference Include="../NpgsqlBenchmark.Aot/NpgsqlBenchmark.Aot.csproj" />
+    <ProjectReference Include="../NpgsqlBenchmark.AotRewritten/NpgsqlBenchmark.AotRewritten.csproj" />
+  </ItemGroup>
+
+</Project>

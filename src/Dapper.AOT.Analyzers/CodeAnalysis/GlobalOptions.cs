@@ -18,7 +18,20 @@ internal static class GlobalOptions
         /// own. <c>PublishAot</c> itself is *not* compiler-visible, which is why this stands in.
         /// </summary>
         public const string ProjectProperties_EnableAotAnalyzer = "build_property.EnableAotAnalyzer";
+
+        /// <summary>
+        /// Opt-in, for now: rewrite named placeholders to PostgreSQL's native form at build time,
+        /// for call-sites that reach Npgsql. See notes/postgresql.md.
+        /// </summary>
+        public const string GlobalOptions_DapperNpgsqlRewrite = "dapper.npgsql_rewrite";
     }
+
+    /// <summary>Has the consuming project opted in to build-time Npgsql SQL rewriting?</summary>
+    public static bool NpgsqlRewriteEnabled(this AnalyzerConfigOptionsProvider? provider)
+        => provider is not null
+        && provider.GlobalOptions.TryGetValue(Keys.GlobalOptions_DapperNpgsqlRewrite, out var value)
+        && bool.TryParse(value, out var enabled)
+        && enabled;
 
     /// <inheritdoc cref="TargetsNativeAot(AnalyzerConfigOptionsProvider?)"/>
     public static bool TargetsNativeAot(this AnalyzerOptions? options)

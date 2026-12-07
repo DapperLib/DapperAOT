@@ -20,8 +20,21 @@ public sealed partial class DapperInterceptorGenerator
         in CommandFactoryState factories,
         in RowReaderState readers,
         string? fixedSql,
-        AdditionalCommandState? additionalCommandState)
+        AdditionalCommandState? additionalCommandState,
+        NpgsqlPlan? npgsql)
     {
+        // one factory lookup per site: GetIndex also counts cached instances
+        int factoryIndex = -1;
+        int? subIndex = null;
+        if (flags.HasAny(OperationFlags.HasParameters))
+        {
+            factoryIndex = factories.GetIndex(parameterType!, map, cache, additionalCommandState, out subIndex, npgsql);
+        }
+        if (npgsql is not null)
+        {
+            WriteNpgsqlArm(sb, method, resultPlan, flags, parameterType!, methodParameters, readers, factoryIndex, additionalCommandState);
+        }
+
         sb.Append("return ");
         if (flags.HasAll(OperationFlags.Async | OperationFlags.Query | OperationFlags.Buffered))
         {
@@ -55,8 +68,7 @@ public sealed partial class DapperInterceptorGenerator
         sb.Append(", ").Append(Forward(methodParameters, "commandTimeout")).Append(HasParam(methodParameters, "commandTimeout") ? ".GetValueOrDefault()" : "").Append(", ");
         if (flags.HasAny(OperationFlags.HasParameters))
         {
-            var index = factories.GetIndex(parameterType!, map, cache, additionalCommandState, out var subIndex);
-            sb.Append("CommandFactory").Append(index).Append(".Instance").Append(subIndex);
+            sb.Append("CommandFactory").Append(factoryIndex).Append(".Instance").Append(subIndex);
         }
         else
         {
