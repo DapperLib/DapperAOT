@@ -18,6 +18,18 @@ public class SqlLiteralTokensTests
     public void Found(string sql, string expected)
         => Assert.Equal(expected, Names(sql, SqlDialect.General));
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("{", false)]
+    [InlineData("{=", true)]
+    [InlineData("=", false)]
+    [InlineData("select { } = {x {=", true)]
+    [InlineData("select {{=a}", true)]
+    [InlineData("select a = {b} = c {", false)]
+    public void MayContain(string? sql, bool expected)
+        => Assert.Equal(expected, SqlLiteralTokens.MayContain(sql));
+
     [Fact]
     public void CannotVouchFallsBackToEverywhere()
     {

@@ -23,7 +23,7 @@ internal static class SqlLiteralTokens
     /// </summary>
     public static List<SqlToken>? Find(string sql, SqlDialect dialect)
     {
-        if (sql is null || sql.IndexOf("{=", StringComparison.Ordinal) < 0) return null;
+        if (!MayContain(sql)) return null;
 
         List<SqlToken>? found = null;
         var scanner = new SqlScanner(sql, dialect, skim: true);
@@ -33,6 +33,33 @@ internal static class SqlLiteralTokens
             if (token.Kind == SqlTokenKind.LiteralToken) (found ??= new List<SqlToken>()).Add(token);
         }
         return found;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="sql"/> contains <c>{=</c> anywhere: the per-call check for SQL known
+    /// only at run time, so it is kept cheap. <c>{</c> is rare in SQL where <c>=</c> is not, so this
+    /// searches for the first and checks the next character, rather than searching for the pair
+    /// (measured: around 3x faster on .NET 10, and 6x on .NET Framework with spans, for 1k of SQL).
+    /// </summary>
+    public static bool MayContain(string? sql)
+    {
+        if (sql is null) return false;
+#if NETCOREAPP3_0_OR_GREATER || SQLLEXING_SPANS // SQLLEXING_SPANS: the consumer references System.Memory
+        var remaining = sql.AsSpan();
+        int i;
+        while ((i = remaining.IndexOf('{')) >= 0)
+        {
+            if (++i < remaining.Length && remaining[i] == '=') return true;
+            remaining = remaining.Slice(i);
+        }
+#else
+        int i = 0;
+        while ((i = sql.IndexOf('{', i)) >= 0)
+        {
+            if (++i < sql.Length && sql[i] == '=') return true;
+        }
+#endif
+        return false;
     }
 
     /// <summary>Every <c>{=name}</c> not preceded by a letter, digit or <c>_</c>; strings and comments included.</summary>

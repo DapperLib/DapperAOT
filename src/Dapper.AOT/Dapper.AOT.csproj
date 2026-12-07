@@ -10,6 +10,8 @@
         <Deterministic>true</Deterministic>
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
+        <!-- System.Memory is referenced down-level, so the shared lexer may use spans everywhere -->
+        <DefineConstants>$(DefineConstants);SQLLEXING_SPANS</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
