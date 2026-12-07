@@ -79,7 +79,7 @@ internal struct SqlScanner
         int start = i;
         char c = sql[i];
         SqlTokenKind kind;
-        bool unterminated = false;
+        bool unterminated = false, ambiguous = false;
 
         if (char.IsWhiteSpace(c))
         {
@@ -87,6 +87,7 @@ internal struct SqlScanner
             kind = SqlTokenKind.Whitespace;
         }
         else if (c == '-' && Peek(sql, i + 1) == '-'
+                && (!dialect.Has(SqlLexFeatures.DashCommentNeedsSpace) || IsSpaceOrControlOrEnd(sql, i + 2))
             || c == '#' && dialect.Has(SqlLexFeatures.HashLineComments))
         {
             i = SkipToEndOfLine(sql, i);
@@ -106,16 +107,32 @@ internal struct SqlScanner
                 kind = SqlTokenKind.EscapeString;
                 if (!unterminated) escapedQuoteAt = FindEscapedContinuation(sql, i);
             }
+            else if (dialect.Has(SqlLexFeatures.AlternativeQuoting) && IsAlternativeQuoteStart(sql, i, afterQuotedAt))
+            {
+                i = SkipAlternativeQuoted(sql, i, out unterminated);
+                kind = SqlTokenKind.String;
+            }
             else
             {
                 i = SkipQuoted(sql, i, '\'', dialect.Has(SqlLexFeatures.BackslashEscapes), out unterminated);
                 kind = SqlTokenKind.String;
+                ambiguous = dialect.Has(SqlLexFeatures.FlagVendorSyntax)
+                    && (HasBackslash(sql, start, i) || IsLetterPrefixed(sql, start, afterQuotedAt));
             }
         }
         else if (c == '"')
         {
-            i = SkipQuoted(sql, i, '"', false, out unterminated);
-            kind = SqlTokenKind.QuotedIdentifier;
+            if (dialect.Has(SqlLexFeatures.DoubleQuotedStrings))
+            {
+                i = SkipQuoted(sql, i, '"', dialect.Has(SqlLexFeatures.BackslashEscapes), out unterminated);
+                kind = SqlTokenKind.String;
+            }
+            else
+            {
+                i = SkipQuoted(sql, i, '"', false, out unterminated);
+                kind = SqlTokenKind.QuotedIdentifier;
+                ambiguous = dialect.Has(SqlLexFeatures.FlagVendorSyntax) && HasBackslash(sql, start, i);
+            }
         }
         else if (c == '[' && dialect.Has(SqlLexFeatures.BracketIdentifiers))
         {
@@ -147,6 +164,24 @@ internal struct SqlScanner
                 i++;
                 kind = SqlTokenKind.Symbol;
             }
+        }
+        else if (c == '$' && dialect.Has(SqlLexFeatures.FlagVendorSyntax) && LooksLikeDollarQuote(sql, i, afterQuotedAt))
+        {
+            // PostgreSQL would read a dollar-quoted string here; we cannot know what is in it
+            i++;
+            kind = SqlTokenKind.Symbol;
+            ambiguous = true;
+        }
+        else if (c == '{' && dialect.Has(SqlLexFeatures.LiteralTokens) && Peek(sql, i + 1) == '='
+            && !IsWordChar(Prev(sql, i, afterQuotedAt)) && TrySkipLiteralToken(sql, i, out var afterLiteral))
+        {
+            i = afterLiteral;
+            kind = SqlTokenKind.LiteralToken;
+        }
+        else if (c == '?' && dialect.Has(SqlLexFeatures.PseudoPositionalParameters) && TrySkipPseudoPositional(sql, i, out var afterPseudo))
+        {
+            i = afterPseudo;
+            kind = SqlTokenKind.PseudoPositionalParameter;
         }
         else if (dialect.NamedParameterPrefixes.IndexOf(c) >= 0
             && Prev(sql, i, afterQuotedAt) != c // "@@x", "::x" are not placeholders
@@ -185,7 +220,8 @@ internal struct SqlScanner
         }
 
         position = i;
-        token = new SqlToken(kind, start, i - start, unterminated);
+        token = new SqlToken(kind, start, i - start,
+            (unterminated ? SqlTokenFlags.Unterminated : SqlTokenFlags.None) | (ambiguous ? SqlTokenFlags.Ambiguous : SqlTokenFlags.None));
         previousKind = kind;
         havePrevious = true;
         if (kind is SqlTokenKind.String or SqlTokenKind.EscapeString or SqlTokenKind.DollarString
@@ -205,6 +241,112 @@ internal struct SqlScanner
     /// </summary>
     private static char Prev(string sql, int index, int afterQuotedAt)
         => index == afterQuotedAt ? '\0' : Peek(sql, index - 1);
+
+    private static bool IsSpaceOrControlOrEnd(string sql, int index)
+        => index >= sql.Length || char.IsWhiteSpace(sql[index]) || char.IsControl(sql[index]);
+
+    /// <summary>Whether the quoted run [start, end) contains a backslash (after its opening quote).</summary>
+    private static bool HasBackslash(string sql, int start, int end)
+        => end - start > 1 && sql.IndexOf('\\', start + 1, end - start - 1) >= 0;
+
+    /// <summary>
+    /// Whether the quote at <paramref name="i"/> directly follows a word, as in <c>E'...'</c>,
+    /// <c>q'...'</c> or <c>_utf8'...'</c>: vendor prefixes that change how the string is read.
+    /// <c>N</c>, <c>X</c> and <c>B</c> are left alone; every vendor that has them reads the string
+    /// itself in the standard way. A parameter name followed by a string (<c>@e'x'</c>) is not a prefix.
+    /// </summary>
+    private static bool IsLetterPrefixed(string sql, int i, int afterQuotedAt)
+    {
+        int j = i;
+        while (j > 0 && j != afterQuotedAt && IsWordChar(sql[j - 1])) j--;
+        if (j == i) return false;
+        if (j > 0 && j != afterQuotedAt && "@:?$".IndexOf(sql[j - 1]) >= 0) return false;
+        return !(i - j == 1 && "NnXxBb".IndexOf(sql[j]) >= 0);
+    }
+
+    /// <summary>Whether the <c>$</c> at <paramref name="i"/> is shaped like the opening of a PostgreSQL dollar quote.</summary>
+    private static bool LooksLikeDollarQuote(string sql, int i, int afterQuotedAt)
+    {
+        char before = Prev(sql, i, afterQuotedAt);
+        if (IsWordChar(before) || before == '$') return false;
+        int j = i + 1;
+        if (Peek(sql, j) == '$') return true;
+        if (!IsWordStart(Peek(sql, j))) return false;
+        while (j < sql.Length && IsWordChar(sql[j])) j++;
+        return Peek(sql, j) == '$';
+    }
+
+    /// <summary><c>{=name}</c>, name being letters, digits and <c>_</c>; <paramref name="i"/> is at the <c>{</c>.</summary>
+    private static bool TrySkipLiteralToken(string sql, int i, out int next)
+    {
+        int j = i + 2;
+        while (j < sql.Length && IsWordChar(sql[j])) j++;
+        if (j > i + 2 && Peek(sql, j) == '}')
+        {
+            next = j + 1;
+            return true;
+        }
+        next = i;
+        return false;
+    }
+
+    /// <summary><c>?name?</c>, name being a letter or <c>_</c> then letters, digits and <c>_</c>.</summary>
+    private static bool TrySkipPseudoPositional(string sql, int i, out int next)
+    {
+        if (IsWordStart(Peek(sql, i + 1)))
+        {
+            int j = i + 2;
+            while (j < sql.Length && IsWordChar(sql[j])) j++;
+            if (Peek(sql, j) == '?')
+            {
+                next = j + 1;
+                return true;
+            }
+        }
+        next = i;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the quote at <paramref name="i"/> opens Oracle's <c>q'...'</c> (or <c>nq'...'</c>):
+    /// the prefix must be a word of its own, not the end of a longer one or a parameter name.
+    /// </summary>
+    private static bool IsAlternativeQuoteStart(string sql, int i, int afterQuotedAt)
+    {
+        if (i == afterQuotedAt || (Peek(sql, i - 1) | 0x20) != 'q') return false;
+        char before = Prev(sql, i - 1, afterQuotedAt);
+        if ((before | 0x20) == 'n')
+        {
+            before = Prev(sql, i - 2, afterQuotedAt);
+        }
+        return !IsWordChar(before) && ":@?$".IndexOf(before) < 0;
+    }
+
+    /// <summary>
+    /// <c>q'X...X'</c>, where the closing delimiter is X, or its pair for <c>[ { ( &lt;</c>;
+    /// <paramref name="i"/> is at the quote. A space as delimiter is not valid, and reads as an ordinary string.
+    /// </summary>
+    private static int SkipAlternativeQuoted(string sql, int i, out bool unterminated)
+    {
+        char open = Peek(sql, i + 1);
+        if (open == '\0' || char.IsWhiteSpace(open))
+        {
+            return SkipQuoted(sql, i, '\'', false, out unterminated);
+        }
+        char close = open switch { '[' => ']', '{' => '}', '(' => ')', '<' => '>', _ => open };
+        int j = i + 2;
+        while ((j = sql.IndexOf(close, j)) >= 0)
+        {
+            if (Peek(sql, j + 1) == '\'')
+            {
+                unterminated = false;
+                return j + 2;
+            }
+            j++;
+        }
+        unterminated = true;
+        return sql.Length;
+    }
 
     private static int SkipToEndOfLine(string sql, int i)
     {

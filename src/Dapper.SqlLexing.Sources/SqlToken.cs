@@ -21,10 +21,17 @@ internal enum SqlTokenKind : byte
     QuotedIdentifier,
     Word,
     Number,
-    /// <summary><c>@name</c> or <c>:name</c>, prefix included.</summary>
+    /// <summary><c>@name</c>, <c>:name</c>, <c>?name</c> or <c>$name</c>, prefix included.</summary>
     NamedParameter,
     /// <summary><c>$1</c>, <c>?</c> or <c>?1</c>.</summary>
     PositionalParameter,
+    /// <summary>
+    /// Dapper's pseudo-positional <c>?name?</c>: sent as <c>?</c>, bound by position to the member
+    /// <c>name</c>, once per occurrence.
+    /// </summary>
+    PseudoPositionalParameter,
+    /// <summary>Dapper's <c>{=name}</c>: the value of member <c>name</c>, inlined as a literal.</summary>
+    LiteralToken,
     OpenParen,
     CloseParen,
     Semicolon,
@@ -32,31 +39,82 @@ internal enum SqlTokenKind : byte
     Symbol,
 }
 
+[Flags]
+internal enum SqlTokenFlags : byte
+{
+    None = 0,
+    /// <summary>A string, quoted identifier or comment that ran off the end of the text.</summary>
+    Unterminated = 1 << 0,
+    /// <summary>
+    /// Only in a dialect with <see cref="SqlLexFeatures.FlagVendorSyntax"/>: text that some
+    /// vendor lexes differently (a backslash in a string, <c>E'...'</c>, <c>q'[...]'</c>,
+    /// <c>$$...$$</c>), so what follows it may be misread.
+    /// </summary>
+    Ambiguous = 1 << 1,
+}
+
 internal readonly struct SqlToken : IEquatable<SqlToken>
 {
     public SqlToken(SqlTokenKind kind, int start, int length, bool unterminated = false)
+        : this(kind, start, length, unterminated ? SqlTokenFlags.Unterminated : SqlTokenFlags.None) { }
+
+    public SqlToken(SqlTokenKind kind, int start, int length, SqlTokenFlags flags)
     {
         Kind = kind;
         Start = start;
         Length = length;
-        Unterminated = unterminated;
+        Flags = flags;
     }
 
     public SqlTokenKind Kind { get; }
     public int Start { get; }
     public int Length { get; }
+    public SqlTokenFlags Flags { get; }
     public int End => Start + Length;
     /// <summary>A string, quoted identifier or comment that ran off the end of the text.</summary>
-    public bool Unterminated { get; }
+    public bool Unterminated => (Flags & SqlTokenFlags.Unterminated) != 0;
+    /// <summary>See <see cref="SqlTokenFlags.Ambiguous"/>.</summary>
+    public bool Ambiguous => (Flags & SqlTokenFlags.Ambiguous) != 0;
+    /// <summary>
+    /// Whether the lexer cannot vouch for the text from here on: the token is unterminated, or
+    /// ambiguous between vendors. A consumer that must not under-read placeholders falls back
+    /// to its conservative path.
+    /// </summary>
+    public bool IsDoubtful => Flags != SqlTokenFlags.None;
 
     public string GetText(string sql) => sql.Substring(Start, Length);
 
-    /// <summary>For a <see cref="SqlTokenKind.NamedParameter"/>, the name without its prefix.</summary>
-    public string GetParameterName(string sql) => sql.Substring(Start + 1, Length - 1);
+    /// <summary>
+    /// For a <see cref="SqlTokenKind.NamedParameter"/>, <see cref="SqlTokenKind.PseudoPositionalParameter"/>
+    /// or <see cref="SqlTokenKind.LiteralToken"/>, the member name without its punctuation.
+    /// </summary>
+    public string GetParameterName(string sql) => Kind switch
+    {
+        SqlTokenKind.PseudoPositionalParameter => sql.Substring(Start + 1, Length - 2),
+        SqlTokenKind.LiteralToken => sql.Substring(Start + 2, Length - 3),
+        _ => sql.Substring(Start + 1, Length - 1),
+    };
+
+    /// <summary>
+    /// Whether this is a placeholder or literal naming <paramref name="name"/> (no prefix),
+    /// compared as Dapper compares member names: ordinal, ignoring case. Allocates nothing.
+    /// </summary>
+    public bool IsParameterNamed(string sql, string name)
+    {
+        int offset, length;
+        switch (Kind)
+        {
+            case SqlTokenKind.NamedParameter: offset = 1; length = Length - 1; break;
+            case SqlTokenKind.PseudoPositionalParameter: offset = 1; length = Length - 2; break;
+            case SqlTokenKind.LiteralToken: offset = 2; length = Length - 3; break;
+            default: return false;
+        }
+        return length == name.Length && string.Compare(sql, Start + offset, name, 0, length, StringComparison.OrdinalIgnoreCase) == 0;
+    }
 
     public bool Equals(SqlToken other) => Kind == other.Kind && Start == other.Start
-        && Length == other.Length && Unterminated == other.Unterminated;
+        && Length == other.Length && Flags == other.Flags;
     public override bool Equals(object? obj) => obj is SqlToken other && Equals(other);
     public override int GetHashCode() => (Start * 31 + Length) * 31 + (int)Kind;
-    public override string ToString() => $"{Kind}@{Start}+{Length}{(Unterminated ? "!" : "")}";
+    public override string ToString() => $"{Kind}@{Start}+{Length}{(Unterminated ? "!" : "")}{(Ambiguous ? "?" : "")}";
 }

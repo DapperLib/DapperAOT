@@ -99,6 +99,16 @@ public class NpgsqlRewriterTests(ITestOutputHelper log)
         Assert.Equal(NpgsqlRewriteDecline.UnsupportedListSyntax, decline);
     }
 
+    [Theory]
+    [InlineData("select * from t where id = ?a?")]
+    [InlineData("select * from t where id = {=a}")]
+    public void DeclinesDapperTokens(string sql)
+    {
+        // pseudo-positional and literal tokens stay on today's path, rather than being copied into the SQL
+        Assert.False(NpgsqlRewriter.TryRewrite(sql, ["a"], out _, out var decline));
+        Assert.Equal(NpgsqlRewriteDecline.DapperTokens, decline);
+    }
+
     [Fact]
     public void DeclinesNamesDifferingOnlyByCase()
     {

@@ -37,6 +37,21 @@ internal enum SqlLexFeatures
     /// first included. Otherwise a name is a letter or <c>_</c> followed by letters, digits and <c>_</c>.
     /// </summary>
     NpgsqlParameterNames = 1 << 9,
+    /// <summary>Dapper's pseudo-positional <c>?name?</c>, which Dapper honours on every provider.</summary>
+    PseudoPositionalParameters = 1 << 10,
+    /// <summary>Dapper's <c>{=name}</c> literal injection, which Dapper honours on every provider.</summary>
+    LiteralTokens = 1 << 11,
+    /// <summary><c>"..."</c> is a string, not an identifier (MySQL without <c>ANSI_QUOTES</c>).</summary>
+    DoubleQuotedStrings = 1 << 12,
+    /// <summary><c>--</c> only starts a comment when followed by whitespace or a control character (MySQL).</summary>
+    DashCommentNeedsSpace = 1 << 13,
+    /// <summary><c>q'[...]'</c> alternative quoting, with <c>[]</c>, <c>{}</c>, <c>()</c>, <c>&lt;&gt;</c> or any other delimiter (Oracle).</summary>
+    AlternativeQuoting = 1 << 14,
+    /// <summary>
+    /// The dialect is a guess: mark (<see cref="SqlTokenFlags.Ambiguous"/>) text that some vendor
+    /// would lex differently, so a consumer can tell when it cannot vouch for what follows.
+    /// </summary>
+    FlagVendorSyntax = 1 << 15,
 }
 
 internal sealed class SqlDialect
@@ -55,6 +70,8 @@ internal sealed class SqlDialect
         // every character that can start a token other than whitespace, a word, a number or an
         // inert symbol: what a skimming SqlScanner jumps to
         var starts = "-/'\";()" + namedParameterPrefixes;
+        if (Has(SqlLexFeatures.LiteralTokens)) starts += "{";
+        if (Has(SqlLexFeatures.PseudoPositionalParameters)) starts += "?";
         if (Has(SqlLexFeatures.HashLineComments)) starts += "#";
         if (Has(SqlLexFeatures.BracketIdentifiers)) starts += "[";
         if (Has(SqlLexFeatures.BacktickIdentifiers)) starts += "`";
@@ -97,6 +114,9 @@ internal sealed class SqlDialect
 
     public override string ToString() => Name;
 
+    // Dapper's own tokens, honoured whatever the provider
+    private const SqlLexFeatures Dapper = SqlLexFeatures.PseudoPositionalParameters | SqlLexFeatures.LiteralTokens;
+
     /// <summary>
     /// PostgreSQL, with Npgsql's placeholder spellings (<c>@x</c> and <c>:x</c>, names as
     /// Npgsql reads them). The lexing itself is the server's; where Npgsql's parser gets that
@@ -104,16 +124,43 @@ internal sealed class SqlDialect
     /// </summary>
     public static SqlDialect PostgreSql { get; } = new(nameof(PostgreSql),
         SqlLexFeatures.NestedBlockComments | SqlLexFeatures.DollarQuotedStrings | SqlLexFeatures.EscapeStrings
-        | SqlLexFeatures.DollarPositionalParameters | SqlLexFeatures.NpgsqlParameterNames, "@:");
+        | SqlLexFeatures.DollarPositionalParameters | SqlLexFeatures.NpgsqlParameterNames | Dapper, "@:");
 
     /// <summary>SQLite; <c>$name</c> parameters with TCL-style suffixes are not modelled.</summary>
     public static SqlDialect SQLite { get; } = new(nameof(SQLite),
         SqlLexFeatures.BracketIdentifiers | SqlLexFeatures.BacktickIdentifiers
-        | SqlLexFeatures.QuestionPositionalParameters, ":@$");
+        | SqlLexFeatures.QuestionPositionalParameters | Dapper, ":@$");
 
     /// <summary>
-    /// The conservative intersection: only what the dialects above agree on. Anything
-    /// dialect-specific lexes as ordinary symbols, so nothing here is guessed.
+    /// SQL Server (T-SQL): <c>[identifier]</c>, nested comments, and only <c>@name</c> is a
+    /// parameter; <c>N'...'</c> is a word followed by an ordinary string, and backslash is literal.
     /// </summary>
-    public static SqlDialect General { get; } = new(nameof(General), SqlLexFeatures.None, "@:");
+    public static SqlDialect SqlServer { get; } = new(nameof(SqlServer),
+        SqlLexFeatures.NestedBlockComments | SqlLexFeatures.BracketIdentifiers | Dapper, "@");
+
+    /// <summary>
+    /// MySQL / MariaDB, as MySqlConnector reads it: backslash escapes in <c>'...'</c> and
+    /// <c>"..."</c> (both strings), <c>`identifier`</c>, <c>#</c> comments, <c>--</c> comments only
+    /// before whitespace, <c>@name</c> and <c>?name</c> parameters, and <c>?</c> positionally.
+    /// Executable comments (<c>/*! ... */</c>) lex as comments; <c>ANSI_QUOTES</c> and
+    /// <c>NO_BACKSLASH_ESCAPES</c> are not modelled.
+    /// </summary>
+    public static SqlDialect MySql { get; } = new(nameof(MySql),
+        SqlLexFeatures.BackslashEscapes | SqlLexFeatures.DoubleQuotedStrings | SqlLexFeatures.BacktickIdentifiers
+        | SqlLexFeatures.HashLineComments | SqlLexFeatures.DashCommentNeedsSpace
+        | SqlLexFeatures.QuestionPositionalParameters | Dapper, "@?");
+
+    /// <summary>Oracle: <c>:name</c> parameters and <c>q'[...]'</c> alternative quoting.</summary>
+    public static SqlDialect Oracle { get; } = new(nameof(Oracle),
+        SqlLexFeatures.AlternativeQuoting | Dapper, ":");
+
+    /// <summary>
+    /// For an unknown provider: every placeholder Dapper itself recognises (<c>@x</c>, <c>:x</c>,
+    /// <c>?x</c>, <c>$x</c>, a lone <c>?</c>, <c>?x?</c> and <c>{=x}</c>), and only the quoting
+    /// all vendors agree on. Vendor quoting it cannot be sure of (a backslash in a string, a
+    /// letter-prefixed string such as <c>E'...'</c> or <c>q'...'</c>, <c>$$</c>) is flagged
+    /// <see cref="SqlTokenFlags.Ambiguous"/>, so that a consumer can fall back to its conservative path.
+    /// </summary>
+    public static SqlDialect General { get; } = new(nameof(General),
+        SqlLexFeatures.QuestionPositionalParameters | SqlLexFeatures.FlagVendorSyntax | Dapper, "@:?$");
 }

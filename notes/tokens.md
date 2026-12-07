@@ -88,10 +88,17 @@ SQL (regex test per member, ~`SqlMapper.cs:2416`) — *unless* legacy tokens are
 (`Settings.SupportLegacyParameterTokens`, `CompiledRegex.LegacyParameter`). Consequence: an
 anonymous object can carry extra members without breaking strict providers.
 
-**AOT today:** DAP236 warns "Parameter '{0}' is not used, but will be included" — which reads
-as a deliberate behavioral divergence (include rather than filter). Decide and document; on
-strict providers (e.g. some ODBC) including an unused parameter is an error, so this may need
-to be parity, not preference.
+**AOT today:** filters like vanilla, with a similar regex (`SqlTools.GetParameters`, used from
+`DapperAnalyzer.SharedGetParametersToInclude`), so it over-includes in the same places: a member
+whose name appears only in a string or comment (`'say hi to @tony'`, `-- @ben`) is bound. DAP236
+("is not used, but will be included") fires when the T-SQL parser sees exactly that. It is not a
+divergence from vanilla.
+
+**Decision (2026-12-07):** with the shared lexer, a member referenced only inside a string literal
+or comment is **not** bound, in the generator and in Dapper's runtime: that is a false positive,
+and dropping it is a correctness fix. Only when the lexer vouches for the SQL (no
+`SqlToken.IsDoubtful` token); otherwise keep the regex's over-inclusion. DAP236's message changes
+to match ("only mentioned in a comment or string literal, so is not bound"), for every dialect.
 
 ## 6. Stored-proc name detection
 

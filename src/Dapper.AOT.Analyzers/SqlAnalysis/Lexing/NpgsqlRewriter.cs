@@ -68,6 +68,11 @@ internal enum NpgsqlRewriteDecline
     /// <c>in @ids unknown</c> suffix.
     /// </summary>
     UnsupportedListSyntax,
+    /// <summary>
+    /// Dapper's pseudo-positional <c>?name?</c> or literal <c>{=name}</c>: today's path handles
+    /// those (or not) as it always has, and the rewrite would otherwise copy them into the SQL.
+    /// </summary>
+    DapperTokens,
 }
 
 /// <summary>
@@ -148,6 +153,9 @@ internal static class NpgsqlRewriter
                 case SqlTokenKind.PositionalParameter:
                     haveNative = true;
                     break;
+                case SqlTokenKind.PseudoPositionalParameter or SqlTokenKind.LiteralToken:
+                    decline = NpgsqlRewriteDecline.DapperTokens;
+                    return false;
                 case SqlTokenKind.EscapeString when sql.IndexOf("''", token.Start + 1, token.Length - 2, StringComparison.Ordinal) >= 0:
                     decline = NpgsqlRewriteDecline.NpgsqlMisparse;
                     return false;

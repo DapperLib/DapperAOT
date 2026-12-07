@@ -511,12 +511,30 @@ locals-for-fields in `TryNext`, skim beats vanilla's regex everywhere: member de
 1.3 us / 14.4 us / 1,026 us), all 0 B; expansion net10 typical 154 ns vs 374 ns. `Include` is
 still faster on net10's dense adversarial case (5.2 us) but is blind to comments and strings.
 
-**Next:** the token grammar Dapper needs, shared by the generator and Dapper's runtime (see
-[tokens.md](tokens.md)): `?`/`$` prefixes, `?foo?`, `{=name}`, lone `?`; SQL Server, MySQL and
-Oracle dialects; a "cannot vouch" signal (unterminated, backslash where the dialect does not
-escape, a quote after an identifier character other than `N`). Then the consumers: the
-generator's member binding, `{=name}` and `?foo?`; Dapper's `FilterParameters`, list
-expansion, `PassByPosition`, literals and legacy detection, with a regex fallback.
+**Grammar (landed):** the token grammar both consumers need, shared by the generator and
+Dapper's runtime (see [tokens.md](tokens.md)):
+- Dapper's own tokens in every dialect: `PseudoPositionalParameter` (`?name?`) and
+  `LiteralToken` (`{=name}`, not after a word character), as Dapper's regexes read them;
+  `SqlToken.GetParameterName` / `IsParameterNamed` (no allocation) cover all three named kinds.
+- Dialects: `SqlServer` (`@` only, brackets, nested comments, literal backslash), `MySql`
+  (backslash escapes in `'` and `"`, both strings; backticks; `#`; `--` only before a space;
+  `@name`, `?name`, `?`), `Oracle` (`:name`, `q'[...]'`), and `General` widened to everything
+  Dapper recognises (`@ : ? $` prefixes, lone `?`).
+- "Cannot vouch": `SqlToken.IsDoubtful` = unterminated (any dialect) or `Ambiguous` (only in
+  `General`, via `FlagVendorSyntax`: a backslash in a string, a word-prefixed string other than
+  `N`/`X`/`B` such as `E'..'`, `q'..'`, `_utf8'..'`, or a `$$`/`$tag$` opener). Not caught:
+  `[it's]` or `` `it's` `` in General (brackets and backticks can't be enabled there without
+  hiding PostgreSQL's `data['key']`).
+- The `unknown` list hint needs no token: it is the next significant `Word`.
+- The Npgsql rewriter declines `?name?` and `{=name}` (`DapperTokens`); before, they were copied
+  into the rewritten SQL.
+- Skim cost of the extra stops: typical case net10 105 -> 122 ns, net481 511 -> 600 ns; still
+  well ahead of the regex.
+
+**Next:** the consumers: the generator's member binding (dialect from SqlSyntax), `{=name}` and
+`?foo?`; Dapper's `FilterParameters`, list expansion, `PassByPosition`, literals and legacy
+detection, with a regex fallback when a token is doubtful. Members referenced only inside strings
+or comments are **not** bound when the lexer vouches (decided 2026-12-07; see tokens.md section 5).
 
 ## Stretch goal: query shape from the tokenizer
 
