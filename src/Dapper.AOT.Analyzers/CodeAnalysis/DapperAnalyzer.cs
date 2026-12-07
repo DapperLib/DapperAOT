@@ -386,7 +386,7 @@ public sealed partial class DapperAnalyzer : DiagnosticAnalyzer
             
             ValidateParameters(parameters, flags, onDiagnostic);
 
-            var args = SharedGetParametersToInclude(parameters, ref flags, sql, onDiagnostic, out var parseFlags, includeLiteralTokens: true);
+            var args = SharedGetParametersToInclude(parameters, ref flags, sql, GetBindingSyntax(parseState, invoke), onDiagnostic, out var parseFlags, includeLiteralTokens: true);
 
             ValidateSql(ctx, sqlSource, GetModeFlags(flags), SqlParameters.From(args), location);
 
@@ -1171,7 +1171,15 @@ public sealed partial class DapperAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    internal static ImmutableArray<ElementMember>? SharedGetParametersToInclude(MemberMap? map, ref OperationFlags flags, string? sql, Action<Diagnostic>? reportDiagnostic, out SqlParseOutputFlags parseFlags, bool includeLiteralTokens = false)
+    /// <summary>
+    /// The syntax used to find which members the SQL refers to: from <c>[SqlSyntax]</c> or a known
+    /// connection type. Shared by the analyzer and the generator, so that both bind the same members;
+    /// the <c>dapper.sqlsyntax</c> option is not seen by the generator's per-call step, so it is not used here.
+    /// </summary>
+    internal static SqlSyntax GetBindingSyntax(in ParseState ctx, IOperation op)
+        => IdentifySqlSyntax(ctx, op, out _) ?? SqlSyntax.General;
+
+    internal static ImmutableArray<ElementMember>? SharedGetParametersToInclude(MemberMap? map, ref OperationFlags flags, string? sql, SqlSyntax syntax, Action<Diagnostic>? reportDiagnostic, out SqlParseOutputFlags parseFlags, bool includeLiteralTokens = false)
     {
         SortedDictionary<string, ElementMember>? byDbName = null;
         var filter = ImmutableHashSet<string>.Empty;
@@ -1198,7 +1206,7 @@ public sealed partial class DapperAnalyzer : DiagnosticAnalyzer
             else
             {
                 mode = ParameterMode.Filter;
-                filter = SqlTools.GetUniqueParameters(sql, includeLiteralTokens);
+                filter = SqlTools.GetUniqueParameters(sql, syntax, includeLiteralTokens);
             }
         }
         if (!flags.HasAny(OperationFlags.HasParameters))

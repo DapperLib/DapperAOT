@@ -100,6 +100,14 @@ and dropping it is a correctness fix. Only when the lexer vouches for the SQL (n
 `SqlToken.IsDoubtful` token); otherwise keep the regex's over-inclusion. DAP236's message changes
 to match ("only mentioned in a comment or string literal, so is not bound"), for every dialect.
 
+**Generator (branch `aot/lexer-binding`):** `SqlTools.GetParameters(sql, syntax, ...)` binds on
+the scanner (skim), dialect from `[SqlSyntax]` or the connection type (`GetBindingSyntax`,
+shared by analyzer and generator so both bind the same members), falling back to the regex
+when a token is doubtful. Caveat: the `dapper.sqlsyntax` option is not used for binding, since
+the generator's per-call step does not see options; a `DbConnection` call binds as General.
+`?x?` names count as references (as vanilla's filter regex matches them). DAP236 now only
+fires where the T-SQL analysis disagrees with the lexer (e.g. a General `$action`), or on fallback.
+
 ## 6. Stored-proc name detection
 
 Dapper and AOT both infer text-vs-proc when `commandType` is unspecified

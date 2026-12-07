@@ -2,6 +2,7 @@
 using Xunit;
 
 namespace Dapper.AOT.Test;
+using SqlSyntax = Dapper.SqlAnalysis.SqlSyntax; // not Dapper.SqlSyntax, the runtime copy
 
 public class SqlTests
 {
@@ -27,7 +28,27 @@ public class SqlTests
     public void DetectParameters(string sql, string expected, bool includeLiteralTokens = false)
     {
         Assert.Equal(expected, string.Join(" ", SqlTools.GetParameters(sql, includeLiteralTokens)));
+        // the lexer agrees wherever nothing is hidden in strings or comments
+        Assert.Equal(expected, string.Join(" ", SqlTools.GetParameters(sql, SqlSyntax.General, includeLiteralTokens)));
     }
+
+    [Theory]
+    // strings and comments do not refer to members
+    [InlineData(SqlSyntax.General, "select 'say hi to @tony and @ben too!', @x -- @y", "x")]
+    [InlineData(SqlSyntax.SqlServer, "select N'@a', [@b], @c /* @d /* @e */ @f */", "c")]
+    [InlineData(SqlSyntax.PostgreSql, "select $$@a$$, E'\\'@b', @c, :d, x::e", "c d")]
+    [InlineData(SqlSyntax.MySql, "select 'it\\'s @a', \"@b\", `@c`, @d, ?e # @f", "d e")]
+    [InlineData(SqlSyntax.Oracle, "select q'[it's :a]', :b, @c from dual", "b")]
+    // the dialect's own placeholder spellings only; General takes all of Dapper's
+    [InlineData(SqlSyntax.SqlServer, "select @a, :b, ?c, $d", "a")]
+    [InlineData(SqlSyntax.General, "select @a, :b, ?c, $d", "a b c d")]
+    // Dapper's pseudo-positional ?x? names a member, in every dialect
+    [InlineData(SqlSyntax.SqlServer, "select * from t where id = ?id?", "id")]
+    // cannot vouch: the pattern match, strings included
+    [InlineData(SqlSyntax.General, "select 'it\\'s @a', @b", "a b")]
+    [InlineData(SqlSyntax.SqlServer, "select 'oops @a", "a")]
+    public void DetectParametersBySyntax(SqlSyntax syntax, string sql, string expected)
+        => Assert.Equal(expected, string.Join(" ", SqlTools.GetParameters(sql, syntax)));
 
 
     [Theory]

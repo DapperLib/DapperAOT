@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Dapper.SqlAnalysis;
+using Dapper.SqlAnalysis.Lexing;
 
 namespace Dapper.Internal;
 
@@ -18,8 +20,57 @@ internal static class SqlTools
 
     internal static readonly Regex LiteralTokens = new(@"(?<![\p{L}\p{N}_])\{=([\p{L}\p{N}_]+)\}", SharedRegexOptions);
 
-    public static ImmutableHashSet<string> GetUniqueParameters(string? sql, bool includeLiteralTokens = false)
-        => ImmutableHashSet.Create(StringComparer.InvariantCultureIgnoreCase, GetParameters(sql, includeLiteralTokens));
+    public static ImmutableHashSet<string> GetUniqueParameters(string? sql, SqlSyntax syntax, bool includeLiteralTokens = false)
+        => ImmutableHashSet.Create(StringComparer.InvariantCultureIgnoreCase, GetParameters(sql, syntax, includeLiteralTokens));
+
+    /// <summary>The shared lexer's dialect for a <see cref="SqlSyntax"/>; the general one for anything else.</summary>
+    public static SqlDialect GetDialect(SqlSyntax syntax) => syntax switch
+    {
+        SqlSyntax.SqlServer => SqlDialect.SqlServer,
+        SqlSyntax.PostgreSql => SqlDialect.PostgreSql,
+        SqlSyntax.MySql => SqlDialect.MySql,
+        SqlSyntax.Oracle => SqlDialect.Oracle,
+        SqlSyntax.SQLite => SqlDialect.SQLite,
+        _ => SqlDialect.General,
+    };
+
+    /// <summary>
+    /// The members the SQL refers to: named placeholders (<c>@x</c>, <c>:x</c>, ... as the dialect
+    /// spells them) and Dapper's pseudo-positional <c>?x?</c>, then, optionally, literal tokens
+    /// <c>{=x}</c>. Names inside strings and comments are not references. Where the lexer cannot
+    /// vouch for the text (an unterminated string, or vendor quoting it cannot be sure of), this
+    /// falls back to the pattern match, which over-includes rather than miss one.
+    /// </summary>
+    public static string[] GetParameters(string? sql, SqlSyntax syntax, bool includeLiteralTokens = false)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            return [];
+        }
+        List<string>? names = null, literals = null;
+        var scanner = new SqlScanner(sql!, GetDialect(syntax), skim: true);
+        while (scanner.TryNext(out var token))
+        {
+            if (token.IsDoubtful)
+            {
+                return GetParameters(sql, includeLiteralTokens);
+            }
+            switch (token.Kind)
+            {
+                case SqlTokenKind.NamedParameter or SqlTokenKind.PseudoPositionalParameter:
+                    (names ??= []).Add(token.GetParameterName(sql!));
+                    break;
+                case SqlTokenKind.LiteralToken when includeLiteralTokens:
+                    (literals ??= []).Add(token.GetParameterName(sql!));
+                    break;
+            }
+        }
+        if (literals is not null)
+        {
+            (names ??= []).AddRange(literals);
+        }
+        return names is null ? [] : names.ToArray();
+    }
 
     public static bool IncludeParameter(string map, string name, out bool test)
     {
@@ -54,6 +105,10 @@ internal static class SqlTools
 
     }
 
+    /// <summary>
+    /// The pattern match: every <c>[?@:$]name</c> and, optionally, <c>{=name}</c>, wherever it
+    /// appears, strings and comments included.
+    /// </summary>
     public static string[] GetParameters(string? sql, bool includeLiteralTokens = false)
     {
         if (string.IsNullOrWhiteSpace(sql))
