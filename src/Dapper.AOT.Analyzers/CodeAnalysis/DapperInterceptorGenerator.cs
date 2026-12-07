@@ -259,7 +259,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         {
             // check the arg type
             // Literal injection is not implemented; literal tokens must not become bound parameters.
-            var args = DapperAnalyzer.SharedGetParametersToInclude(map, ref flags, sql, null, out parseFlags, includeLiteralTokens: false);
+            var args = DapperAnalyzer.SharedGetParametersToInclude(map, ref flags, sql, DapperAnalyzer.GetBindingSyntax(ctx, op), null, out parseFlags, includeLiteralTokens: false);
             if (args is null) return "?"; // deferred
             var arr = args.Value;
 
