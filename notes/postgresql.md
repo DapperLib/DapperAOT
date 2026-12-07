@@ -502,10 +502,21 @@ cross-repo contract) or a submodule.
   "typical" (655 ns vs 352 ns): the regex is vectorized, the scanner visits every character.
 - `ImmutableArray` to `List` alone cut the tokenizer's allocations by about a quarter.
 
-**Next:** a SIMD skim (`IndexOfAny`/`SearchValues` to the next character that can start a
-non-word token); locals-for-fields in `TryNext` (the .NET Framework JIT is slower on the struct
-than on the old loop in two cases); a stackalloc-then-lease output buffer for expansion; then
-vanilla Dapper's `in @ids` expansion and `FilterParameters` on the scanner.
+**Skim (landed):** `new SqlScanner(sql, dialect, skim: true)` jumps to the next character that
+can start a non-inert token (`SearchValues` on net8+, `IndexOfAny` down-level), and yields
+exactly the full scan's tokens less whitespace, words, numbers and inert symbols (fuzz-tested in
+`Dapper.SqlLexing.Test`, which compiles the sources directly so both paths run). With
+locals-for-fields in `TryNext`, skim beats vanilla's regex everywhere: member detection net10
+18 ns / 105 ns / 10.2 us (regex 167 ns / 838 ns / 64 us), net481 77 ns / 511 ns / 42 us (regex
+1.3 us / 14.4 us / 1,026 us), all 0 B; expansion net10 typical 154 ns vs 374 ns. `Include` is
+still faster on net10's dense adversarial case (5.2 us) but is blind to comments and strings.
+
+**Next:** the token grammar Dapper needs, shared by the generator and Dapper's runtime (see
+[tokens.md](tokens.md)): `?`/`$` prefixes, `?foo?`, `{=name}`, lone `?`; SQL Server, MySQL and
+Oracle dialects; a "cannot vouch" signal (unterminated, backslash where the dialect does not
+escape, a quote after an identifier character other than `N`). Then the consumers: the
+generator's member binding, `{=name}` and `?foo?`; Dapper's `FilterParameters`, list
+expansion, `PassByPosition`, literals and legacy detection, with a regex fallback.
 
 ## Stretch goal: query shape from the tokenizer
 

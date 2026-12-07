@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    Tests the shared lexer (src/Dapper.SqlLexing.Sources) compiled directly, as a consumer of the
+    source package compiles it: so the net8+ (SearchValues) and down-level (IndexOfAny) skim paths
+    are both covered. Dapper.AOT.Test only sees the analyzer's netstandard2.0 build.
+    -->
+    <PropertyGroup>
+        <TargetFrameworks>net8.0;net48;net10.0</TargetFrameworks>
+        <RootNamespace>Dapper.SqlLexing.Test</RootNamespace>
+        <OutputType>exe</OutputType>
+        <SignAssembly>false</SignAssembly>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="..\..\src\Dapper.SqlLexing.Sources\*.cs" Link="Sources\%(Filename)%(Extension)" />
+        <PackageReference Include="System.Memory" Condition="'$(TargetFramework)'=='net48'" />
+        <PackageReference Include="xunit.v3" />
+        <PackageReference Include="xunit.runner.visualstudio">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    </ItemGroup>
+</Project>

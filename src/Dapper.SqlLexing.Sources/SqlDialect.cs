@@ -51,7 +51,47 @@ internal sealed class SqlDialect
         Name = name;
         Features = features;
         NamedParameterPrefixes = namedParameterPrefixes;
+
+        // every character that can start a token other than whitespace, a word, a number or an
+        // inert symbol: what a skimming SqlScanner jumps to
+        var starts = "-/'\";()" + namedParameterPrefixes;
+        if (Has(SqlLexFeatures.HashLineComments)) starts += "#";
+        if (Has(SqlLexFeatures.BracketIdentifiers)) starts += "[";
+        if (Has(SqlLexFeatures.BacktickIdentifiers)) starts += "`";
+        if ((features & (SqlLexFeatures.DollarQuotedStrings | SqlLexFeatures.DollarPositionalParameters)) != 0) starts += "$";
+        if (Has(SqlLexFeatures.QuestionPositionalParameters)) starts += "?";
+        var distinct = new System.Collections.Generic.List<char>();
+        foreach (var c in starts)
+        {
+            if (!distinct.Contains(c)) distinct.Add(c);
+        }
+        skimStarts = distinct.ToArray();
+#if NET8_0_OR_GREATER
+        skimSearch = System.Buffers.SearchValues.Create(skimStarts);
+#endif
     }
+
+    private readonly char[] skimStarts;
+#if NET8_0_OR_GREATER
+    private readonly System.Buffers.SearchValues<char> skimSearch;
+#endif
+
+    /// <summary>
+    /// The index of the next character, from <paramref name="start"/>, that a skimming
+    /// <see cref="SqlScanner"/> must look at; -1 if none.
+    /// </summary>
+    internal int IndexOfSkimStart(string sql, int start)
+    {
+#if NET8_0_OR_GREATER
+        int found = sql.AsSpan(start).IndexOfAny(skimSearch);
+        return found < 0 ? -1 : start + found;
+#else
+        return sql.IndexOfAny(skimStarts, start);
+#endif
+    }
+
+    /// <summary>Whether a skimming <see cref="SqlScanner"/> stops at <paramref name="c"/>.</summary>
+    internal bool IsSkimStart(char c) => Array.IndexOf(skimStarts, c) >= 0;
 
     public bool Has(SqlLexFeatures feature) => (Features & feature) == feature;
 

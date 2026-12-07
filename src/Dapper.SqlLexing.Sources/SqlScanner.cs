@@ -14,13 +14,18 @@ namespace Dapper.SqlAnalysis.Lexing;
 /// </summary>
 /// <remarks>
 /// A mutable struct that yields one token at a time, so a single forward pass allocates nothing;
-/// <see cref="SqlTokenizer.Tokenize"/> collects the tokens when random access is wanted.
+/// <see cref="SqlTokenizer.Tokenize"/> collects the tokens when random access is wanted. In skim
+/// mode it jumps (vectorized, where the runtime allows) over whitespace, words, numbers and
+/// symbols that cannot start anything of interest, yielding only strings, comments, quoted
+/// identifiers, placeholders, parentheses, semicolons and the symbols that could have started
+/// one of those; the tokens it does yield are exactly those of a full scan.
 /// </remarks>
 internal struct SqlScanner
 {
     private readonly string sql;
     private readonly SqlDialect dialect;
-    private int i;
+    private readonly bool skim;
+    private int position;
     private int escapedQuoteAt; // where an E'...' string continues across a newline
     // a quoted run is a token of its own, so nothing "precedes" the character after it:
     // in "$q$..$q$$t$" the second '$' is not inside an identifier, and opens a dollar quote
@@ -28,11 +33,12 @@ internal struct SqlScanner
     private SqlTokenKind previousKind;
     private bool havePrevious;
 
-    public SqlScanner(string sql, SqlDialect dialect)
+    public SqlScanner(string sql, SqlDialect dialect, bool skim = false)
     {
         this.sql = sql ?? throw new ArgumentNullException(nameof(sql));
         this.dialect = dialect ?? throw new ArgumentNullException(nameof(dialect));
-        i = 0;
+        this.skim = skim;
+        position = 0;
         escapedQuoteAt = -1;
         afterQuotedAt = -1;
         previousKind = SqlTokenKind.Whitespace;
@@ -42,11 +48,32 @@ internal struct SqlScanner
     /// <summary>The next token, or <see langword="false"/> at the end of the text.</summary>
     public bool TryNext(out SqlToken token)
     {
-        int end = sql.Length;
+        // locals rather than fields in the hot path: the .NET Framework JIT does not enregister
+        // a struct's fields across this method
+        string sql = this.sql;
+        SqlDialect dialect = this.dialect;
+        int i = position, end = sql.Length;
         if (i >= end)
         {
             token = default;
             return false;
+        }
+        if (skim)
+        {
+            int next = dialect.IndexOfSkimStart(sql, i);
+            if (next < 0)
+            {
+                position = end;
+                token = default;
+                return false;
+            }
+            if (next != i)
+            {
+                // whatever was skipped, the previous token was not a placeholder
+                previousKind = SqlTokenKind.Word;
+                havePrevious = true;
+                i = next;
+            }
         }
 
         int start = i;
@@ -157,6 +184,7 @@ internal struct SqlScanner
             };
         }
 
+        position = i;
         token = new SqlToken(kind, start, i - start, unterminated);
         previousKind = kind;
         havePrevious = true;
