@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 
 namespace Dapper.SqlAnalysis.Lexing;
 
@@ -67,12 +66,12 @@ internal readonly struct SqlToken : IEquatable<SqlToken>
 /// </summary>
 internal static class SqlTokenizer
 {
-    public static ImmutableArray<SqlToken> Tokenize(string sql, SqlDialect dialect)
+    public static List<SqlToken> Tokenize(string sql, SqlDialect dialect)
     {
         if (sql is null) throw new ArgumentNullException(nameof(sql));
         if (dialect is null) throw new ArgumentNullException(nameof(dialect));
 
-        var tokens = ImmutableArray.CreateBuilder<SqlToken>();
+        var tokens = new List<SqlToken>(); // read-only once returned: a plain list keeps the file free of System.Collections.Immutable
         int i = 0, end = sql.Length;
         int escapedQuoteAt = -1; // where an E'...' string continues across a newline
         SqlTokenKind previousKind = SqlTokenKind.Whitespace;
@@ -200,7 +199,7 @@ internal static class SqlTokenizer
                 afterQuotedAt = i;
             }
         }
-        return tokens.ToImmutable();
+        return tokens;
     }
 
     private static char Peek(string sql, int index)

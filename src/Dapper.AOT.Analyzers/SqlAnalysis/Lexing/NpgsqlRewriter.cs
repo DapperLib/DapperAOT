@@ -122,9 +122,9 @@ internal static class NpgsqlRewriter
         int depth = 0;
         bool haveNative = false, haveNamed = false;
         int statementStart = 0; // index of the first token of the current statement
-        var outputAt = new int[tokens.Length]; // where each token's output starts in text
+        var outputAt = new int[tokens.Count]; // where each token's output starts in text
 
-        for (int t = 0; t < tokens.Length; t++)
+        for (int t = 0; t < tokens.Count; t++)
         {
             var token = tokens[t];
             outputAt[t] = text.Length;
@@ -188,9 +188,9 @@ internal static class NpgsqlRewriter
                     // Npgsql skips whitespace (only) after a separator; what follows, if anything,
                     // starts the next statement - even if it is only a comment
                     t++;
-                    if (t < tokens.Length && tokens[t].Kind == SqlTokenKind.Whitespace) t++;
+                    if (t < tokens.Count && tokens[t].Kind == SqlTokenKind.Whitespace) t++;
                     statementStart = t;
-                    if (t < tokens.Length && StartsLikeNpgsqlMisreads(sql, tokens[t].Start))
+                    if (t < tokens.Count && StartsLikeNpgsqlMisreads(sql, tokens[t].Start))
                     {
                         decline = NpgsqlRewriteDecline.NpgsqlMisparse;
                         return false;
@@ -200,7 +200,7 @@ internal static class NpgsqlRewriter
             }
             text.Append(sql, token.Start, token.Length);
         }
-        if (statementStart < tokens.Length)
+        if (statementStart < tokens.Count)
         {
             result.Add(new RewrittenStatement(text.ToString(), new EquatableArray<int>(order.ToArray())));
         }
@@ -216,7 +216,7 @@ internal static class NpgsqlRewriter
     }
 
     /// <summary>Whether token <paramref name="t"/> directly follows <c>in</c> or <c>not in</c>, comments aside.</summary>
-    private static bool IsAfterIn(string sql, System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t, int statementStart, out int from, out bool negated)
+    private static bool IsAfterIn(string sql, List<SqlToken> tokens, int t, int statementStart, out int from, out bool negated)
     {
         negated = false;
         from = PreviousSignificant(tokens, t, statementStart);
@@ -234,7 +234,7 @@ internal static class NpgsqlRewriter
             && string.Compare(sql, token.Start, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
-    private static int PreviousSignificant(System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t, int statementStart)
+    private static int PreviousSignificant(List<SqlToken> tokens, int t, int statementStart)
     {
         while (--t >= statementStart)
         {
@@ -243,9 +243,9 @@ internal static class NpgsqlRewriter
         return -1;
     }
 
-    private static int? NextSignificant(System.Collections.Immutable.ImmutableArray<SqlToken> tokens, int t)
+    private static int? NextSignificant(List<SqlToken> tokens, int t)
     {
-        while (++t < tokens.Length)
+        while (++t < tokens.Count)
         {
             if (!IsTrivia(tokens[t].Kind)) return t;
         }
