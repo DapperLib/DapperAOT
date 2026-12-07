@@ -114,6 +114,20 @@ internal sealed class SqlDialect
 
     public override string ToString() => Name;
 
+    /// <summary>
+    /// The dialect for a Dapper.AOT <c>SqlSyntax</c> value (SqlServer = 100, PostgreSql = 200,
+    /// MySql = 300, Oracle = 400, SQLite = 500); <see cref="General"/> for anything else.
+    /// </summary>
+    public static SqlDialect FromSqlSyntax(int syntax) => syntax switch
+    {
+        100 => SqlServer,
+        200 => PostgreSql,
+        300 => MySql,
+        400 => Oracle,
+        500 => SQLite,
+        _ => General,
+    };
+
     // Dapper's own tokens, honoured whatever the provider
     private const SqlLexFeatures Dapper = SqlLexFeatures.PseudoPositionalParameters | SqlLexFeatures.LiteralTokens;
 

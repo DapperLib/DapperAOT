@@ -301,10 +301,21 @@ namespace Dapper.AOT // interceptors must be in a known namespace
 
         }
 
-        private sealed class CommandFactory2 : CommonCommandFactory<object>
+        private sealed class CommandFactory2 : CommonCommandFactory<object?> // <anonymous type: int a, string b>
         {
             internal static readonly CommandFactory2 Instance = new();
-            public override bool CanPrepare => true;
+            public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
+            {
+                var typed = Cast(args, static () => new { a = default(int), b = default(string)! }); // expected shape
+                cmd.CommandText = string.Concat("select A from SomeTable where id=", typed.a.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+
+            }
+            public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, object? args)
+            {
+                var typed = Cast(args, static () => new { a = default(int), b = default(string)! }); // expected shape
+                cmd.CommandText = string.Concat("select A from SomeTable where id=", typed.a.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+
+            }
 
         }
 

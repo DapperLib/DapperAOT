@@ -60,6 +60,24 @@ public abstract class CommandFactory
         }
     }
 
+    /// <summary>
+    /// Dapper's literal injection for SQL known only at run time: each <c>{=name}</c> outside
+    /// strings and comments is replaced by <paramref name="format"/>'s text for <c>name</c>; a
+    /// token for which it returns <see langword="null"/> is left as written.
+    /// </summary>
+    protected static string InjectLiterals<TArgs>(string sql, CommandType commandType, SqlSyntax syntax, TArgs args, Func<string, TArgs, string?> format)
+    {
+        if (commandType != CommandType.Text || string.IsNullOrEmpty(sql)) return sql;
+        var tokens = SqlAnalysis.Lexing.SqlLiteralTokens.Find(sql, SqlAnalysis.Lexing.SqlDialect.FromSqlSyntax((int)syntax));
+        if (tokens is null) return sql;
+        var values = new string?[tokens.Count];
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = format(tokens[i].GetParameterName(sql), args);
+        }
+        return SqlAnalysis.Lexing.SqlLiteralTokens.Replace(sql, tokens, values);
+    }
+
     private static readonly object[] s_BoxedInt32 = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     private static readonly object s_BoxedTrue = true, s_BoxedFalse = false;
 

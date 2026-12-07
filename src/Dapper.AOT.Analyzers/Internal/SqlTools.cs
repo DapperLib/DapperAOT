@@ -24,15 +24,7 @@ internal static class SqlTools
         => ImmutableHashSet.Create(StringComparer.InvariantCultureIgnoreCase, GetParameters(sql, syntax, includeLiteralTokens));
 
     /// <summary>The shared lexer's dialect for a <see cref="SqlSyntax"/>; the general one for anything else.</summary>
-    public static SqlDialect GetDialect(SqlSyntax syntax) => syntax switch
-    {
-        SqlSyntax.SqlServer => SqlDialect.SqlServer,
-        SqlSyntax.PostgreSql => SqlDialect.PostgreSql,
-        SqlSyntax.MySql => SqlDialect.MySql,
-        SqlSyntax.Oracle => SqlDialect.Oracle,
-        SqlSyntax.SQLite => SqlDialect.SQLite,
-        _ => SqlDialect.General,
-    };
+    public static SqlDialect GetDialect(SqlSyntax syntax) => SqlDialect.FromSqlSyntax((int)syntax);
 
     /// <summary>
     /// The members the SQL refers to: named placeholders (<c>@x</c>, <c>:x</c>, ... as the dialect

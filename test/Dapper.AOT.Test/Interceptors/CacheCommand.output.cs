@@ -183,6 +183,11 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             public override void AddParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { id = default(int), bar = default(string)! }); // expected shape
+                cmd.CommandText = InjectLiterals(cmd.CommandText, cmd.CommandType, global::Dapper.SqlSyntax.General, typed, (__name, __args) =>
+                {
+                    if (string.Equals(__name, "id", global::System.StringComparison.OrdinalIgnoreCase)) return __args.id.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    return null;
+                });
                 var ps = cmd.Parameters;
                 global::System.Data.Common.DbParameter p;
                 var sql = cmd.CommandText;
@@ -213,6 +218,11 @@ namespace Dapper.AOT // interceptors must be in a known namespace
             public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, object? args)
             {
                 var typed = Cast(args, static () => new { id = default(int), bar = default(string)! }); // expected shape
+                cmd.CommandText = InjectLiterals(cmd.CommandText, cmd.CommandType, global::Dapper.SqlSyntax.General, typed, (__name, __args) =>
+                {
+                    if (string.Equals(__name, "id", global::System.StringComparison.OrdinalIgnoreCase)) return __args.id.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                    return null;
+                });
                 var ps = cmd.Parameters;
                 var sql = cmd.CommandText;
                 var commandType = cmd.CommandType;

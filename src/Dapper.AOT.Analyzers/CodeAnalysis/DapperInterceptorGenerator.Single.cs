@@ -21,14 +21,15 @@ public sealed partial class DapperInterceptorGenerator
         in RowReaderState readers,
         string? fixedSql,
         AdditionalCommandState? additionalCommandState,
-        NpgsqlPlan? npgsql)
+        NpgsqlPlan? npgsql,
+        LiteralPlan? literals)
     {
         // one factory lookup per site: GetIndex also counts cached instances
         int factoryIndex = -1;
         int? subIndex = null;
         if (flags.HasAny(OperationFlags.HasParameters))
         {
-            factoryIndex = factories.GetIndex(parameterType!, map, cache, additionalCommandState, out subIndex, npgsql);
+            factoryIndex = factories.GetIndex(parameterType!, map, cache, additionalCommandState, out subIndex, npgsql, literals);
         }
         if (npgsql is not null)
         {
