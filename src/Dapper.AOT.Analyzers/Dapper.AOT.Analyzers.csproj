@@ -36,6 +36,8 @@
         <Compile Include="..\Dapper.AOT\Internal\CompiledRegex.cs" Link="Internal\CompiledRegex.cs" />
 
         <Compile Include="..\Dapper.AOT\Internal\StringHashing.cs" Link="Internal\StringHashing.cs" />
+        <!-- the shared lexer, also published as source (Dapper.SqlLexing.Sources) -->
+        <Compile Include="..\Dapper.SqlLexing.Sources\*.cs" Link="SqlAnalysis\Lexing\%(Filename)%(Extension)" />
         <!--<Compile Include="..\Dapper.AOT\SqlSyntax.cs" Link="SqlSyntax.cs" />-->
     </ItemGroup>
 

@@ -163,6 +163,7 @@ list `Dapper` and `marc.gravell`, so which identity pushes changes nothing a con
   plus a stretch goal of query shape (parameters, columns, cardinality) from a tokenizer that may be
   shared across dialects. Direction decided 2026-12-05 (see its Decisions section); #84 is the prior art.
   Backlog: per-provider docs pages, with Npgsql rewrite benchmarks (see the note's **Next**).
+- **Shared SQL lexer as a source package** (`Dapper.SqlLexing.Sources`, branch `pgsql/lexing-sources`, stacked on #243): `SqlScanner` as the single allocation-free lexer, published as internal source for vanilla Dapper to consume (Dapper branch `sql-lexing`). Skim mode and the Dapper grammar (`?name?`, `{=name}`, SQL Server / MySQL / Oracle dialects, "cannot vouch") have landed on #247; the consumers are next. Members referenced only in strings/comments stop being bound (decided 2026-12-07). See "Shared lexer" in [postgresql.md](postgresql.md).
 - **net48 is unverified since #216 and #214.** Both changed interceptor goldens, and that leg
   cannot run on Linux. One Windows run settles it; until then, the `.output.netfx.*` files went
   in on reasoning rather than on a green run.

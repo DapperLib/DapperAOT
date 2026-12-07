@@ -1,4 +1,5 @@
-# Publishes Dapper.AOT and Dapper.Advisor to nuget.org when a GitHub Release is published.
+# Publishes Dapper.AOT, Dapper.Advisor and Dapper.SqlLexing.Sources to nuget.org when a GitHub
+# Release is published.
 #
 # Auth is NuGet Trusted Publishing (OIDC): no long-lived API key is stored anywhere.
 # One-time setup on nuget.org, for *each* package: username menu -> Trusted Publishing ->
@@ -71,8 +72,9 @@ jobs:
       - name: Purge
         run: del src/Dapper.*/bin/Release/Dapper.*.nupkg
 
-      # both src projects set GeneratePackageOnBuild for Release, so this produces
-      # Dapper.AOT and Dapper.Advisor without a separate pack step
+      # every packable src project sets GeneratePackageOnBuild for Release, so this produces
+      # Dapper.AOT, Dapper.Advisor and Dapper.SqlLexing.Sources without a separate pack step; a new
+      # one is collected below by the src/Dapper.* glob, once it is listed in Build.csproj
       - name: Build
         run: dotnet build Build.csproj --no-restore -c Release
 
