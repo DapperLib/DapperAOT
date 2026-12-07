@@ -19,6 +19,7 @@
   <Folder Name="/src/">
     <Project Path="src/Dapper.Advisor/Dapper.Advisor.csproj" />
     <Project Path="src/Dapper.AOT.Analyzers/Dapper.AOT.Analyzers.csproj" />
+    <Project Path="src/Dapper.SqlLexing.Sources/Dapper.SqlLexing.Sources.csproj" />
     <Project Path="src/Dapper.AOT/Dapper.AOT.csproj" />
   </Folder>
   <Folder Name="/test/">

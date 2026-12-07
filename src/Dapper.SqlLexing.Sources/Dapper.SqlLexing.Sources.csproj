@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+    A source-only package: the .cs files here ship under contentFiles and compile into each consumer
+    as internal types, so the consumer gains no assembly and no package dependency. Building this
+    project only proves the sources compile on the oldest and newest targets that consume them.
+    -->
+    <PropertyGroup>
+        <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+        <GeneratePackageOnBuild Condition="'$(Configuration)'=='Release'">true</GeneratePackageOnBuild>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <DevelopmentDependency>true</DevelopmentDependency>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <PackageReadmeFile>readme.md</PackageReadmeFile>
+        <Description>SQL lexing shared by Dapper and Dapper.AOT, as internal source: strings, comments, quoted identifiers, placeholders and statement boundaries, per dialect.</Description>
+        <PackageTags>dapper;sql;lexer;source</PackageTags>
+        <Deterministic>true</Deterministic>
+        <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+        <!-- no lib/ folder, by design -->
+        <NoWarn>$(NoWarn);NU5128</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Content Include="*.cs" Pack="true" PackagePath="contentFiles/cs/any/Dapper.SqlLexing/" BuildAction="Compile" PackageCopyToOutput="false" />
+        <None Include="readme.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+
+</Project>
