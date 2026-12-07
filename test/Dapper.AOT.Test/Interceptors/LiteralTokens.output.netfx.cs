@@ -211,6 +211,7 @@ namespace Dapper.AOT // interceptors must be in a known namespace
                     ps.Add(p);
 
                 }
+                PassByPosition(in cmd, global::Dapper.SqlSyntax.General, global::Dapper.SqlMapper.Settings.UseIncrementalPseudoPositionalParameterNames);
 
             }
             public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, object? args)

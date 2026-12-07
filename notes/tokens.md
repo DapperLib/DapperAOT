@@ -86,15 +86,25 @@ per-type formatting can be emitted statically.
 
 For providers with positional-only parameters (OleDb / Access / some ODBC):
 
-- `?foo?` tokens are rewritten to bare `?` and a parameter is added **per occurrence**, in
-  textual order (`SqlMapper.cs:1918`);
+- `?foo?` tokens naming a parameter (ordinal) are rewritten to bare `?`, and the parameters
+  become exactly those, in textual order; any other parameter is dropped, a `?foo?` naming no
+  parameter is left as written, and **any name used twice throws** (`SqlMapper.cs:1918`);
 - `Settings.UseIncrementalPseudoPositionalParameterNames` controls whether the synthesized
   parameters get distinct incremental names;
 - interacts with list expansion (the `byPosition` arm of `GetInListRegex`).
 
-**AOT today:** the analyzer recognizes the token for SQL analysis
-(`CompiledRegex.PseudoPositional`); generation support unverified, assume ❌. The rewrite is
-statically decidable when the SQL is a literal — the generator sees the exact token positions.
+**AOT (branch `aot/pseudo-positional`):** constant SQL is rewritten at build time
+(`LiteralPlan.Positional`): the factory writes the `?` text and adds the parameters in textual
+order, named from vanilla's incremental setting, read at run time; Update and PostProcess
+follow the same order, so multi-exec and command caching work. Left on vanilla (silent skip):
+a repeated name (vanilla throws), a list or custom member referenced by position (vanilla's
+expansion renames by position), a named `@x` member reference mixed in (vanilla drops it), or
+SQL the lexer cannot vouch for that the pattern would match. SQL known only at run time:
+`CommandFactory.PassByPosition` after the parameters (lexer-based, pattern fallback on doubt),
+single-exec only: multi-exec updates parameters by the names the SQL used, which the first row
+removed. Better than vanilla: a `?foo?` inside a string or comment is not a token (vanilla
+counts it, so `?a? + '?a?'` throws there). Checked end to end over ODBC (SQL Server), AOT
+against vanilla.
 
 ## 5. Parameter filtering / legacy tokens
 

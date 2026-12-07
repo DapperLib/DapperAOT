@@ -236,7 +236,14 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
 
             var additionalState = AdditionalCommandState.Parse(Inspection.GetSymbol(ctx, op), map, null);
-            var literals = GetLiteralPlan(ctx, op, flags, sql, parameterMap, parameterPlan);
+            var literals = GetLiteralPlan(ctx, op, flags, sql, parameterMap, parameterPlan, out var declinePositional);
+            if (declinePositional)
+            {
+                // pseudo-positional parameters used in a way only vanilla's run-time PassByPosition
+                // gets right (or fails the same way): a repeat, a list, a mixed named reference, or
+                // SQL the lexer cannot vouch for; leave the call-site on vanilla Dapper
+                return new SkippedSourceState(new LocationSnapshot(location), flags, diagnosed: false);
+            }
 
             Debug.Assert(!flags.HasAny(OperationFlags.DoNotGenerate), "should have already exited");
             int languageVersion = ctx.Node.SyntaxTree.Options is CSharpParseOptions csOptions ? (int)csOptions.LanguageVersion : -1;
@@ -259,21 +266,27 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         // Dapper's {=name} literal injection: split at build time for constant SQL; for SQL only
         // known at run time, the factory finds the tokens itself. A DynamicParameters bag does
         // its own (vanilla) injection
-        static LiteralPlan? GetLiteralPlan(in ParseState ctx, IInvocationOperation op, OperationFlags flags, string? sql, string parameterMap, ParamPlan? parameterPlan)
+        static LiteralPlan? GetLiteralPlan(in ParseState ctx, IInvocationOperation op, OperationFlags flags, string? sql, string parameterMap, ParamPlan? parameterPlan, out bool declinePositional)
         {
+            declinePositional = false;
             if (!flags.HasAny(OperationFlags.HasParameters) || parameterPlan is null || parameterPlan.IsDynamicBag) return null;
             var element = parameterPlan is { IsCollection: true, Element: { } e } ? e : parameterPlan;
             var syntax = DapperAnalyzer.GetBindingSyntax(ctx, op);
             if (parameterMap == "?")
             {
+                bool inject = false, positional = false;
                 foreach (var member in element.Members)
                 {
-                    if (LiteralPlan.CanInject(member)) return LiteralPlan.Deferred((int)syntax);
+                    inject |= LiteralPlan.CanInject(member);
+                    positional |= member.IsMapped && !member.IsCancellation && !member.IsRowCount;
                 }
-                return null;
+                // multi-exec updates parameters in place, by the names the SQL refers to; once the
+                // first row has passed by position, those names are gone, so pseudo-positional
+                // parameters are not looked for at run time there
+                return LiteralPlan.Deferred((int)syntax, inject, positional && !parameterPlan.IsCollection);
             }
             return flags.HasAny(OperationFlags.Text) && !string.IsNullOrWhiteSpace(sql)
-                ? LiteralPlan.Create(sql!, SqlTools.GetDialect(syntax), element) : null;
+                ? LiteralPlan.Create(sql!, SqlTools.GetDialect(syntax), element, out declinePositional) : null;
         }
 
         static string BuildParameterMap(in ParseState ctx, IInvocationOperation op, string? sql, ref OperationFlags flags, MemberMap? map, Location loc, out SqlParseOutputFlags parseFlags)
@@ -899,7 +912,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             sb.Append("public override void UpdateParameters(in global::Dapper.UnifiedCommand cmd, ").Append(declaredType).Append(" args)").Indent().NewLine();
             WriteArgs(in ctx, type, sb, WriteArgsMode.Update, map, ref flags, literals);
             sb.Outdent().NewLine();
-            if (literals is { IsDeferred: false })
+            if (literals is { IsDeferred: false, VariesByArgs: true })
             {
                 flags &= ~WriteArgsFlags.CanPrepare; // the text differs per call
             }
@@ -1506,6 +1519,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         bool usesFormat = false;
         if (literals.IsDeferred)
         {
+            if (!literals.DeferredLiterals) return;
             foreach (var member in members)
             {
                 if (LiteralPlan.CanInject(member) && member.LiteralFormat == LiteralFormat.Format) usesFormat = true;
@@ -1531,6 +1545,11 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 AppendLiteral(sb, member, "__args").Append(";").NewLine();
             }
             sb.Append("return null;").Outdent().Append(");").NewLine();
+        }
+        else if (literals.Segments.Length == 1)
+        {
+            // fixed text: pseudo-positional parameters rewritten to ?, and no literals
+            sb.Append("cmd.CommandText = ").AppendVerbatimLiteral(literals.Segments[0]).Append(";").NewLine();
         }
         else
         {
@@ -1609,6 +1628,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         int parameterIndex = 0;
         var planMembers = parameterType.Members;
         if (planMembers.IsEmpty) return;
+        var orderedMembers = literals is { IsPositional: true } ? OrderByPosition(planMembers, literals.Positional) : planMembers;
 
         if (literals is not null && mode is WriteArgsMode.Add or WriteArgsMode.Update)
         {
@@ -1633,7 +1653,8 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
         }
 
-        foreach (var member in planMembers)
+        int position = 0;
+        foreach (var member in orderedMembers)
         {
             if (!member.IsMapped) continue;
 
@@ -1748,7 +1769,15 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                         break;
                     }
                     sb.Append("p = cmd.CreateParameter();").NewLine();
-                    sb.Append("p.ParameterName = ").AppendVerbatimLiteral(member.DbName).Append(";").NewLine();
+                    sb.Append("p.ParameterName = ");
+                    if (literals is { IsPositional: true })
+                    {
+                        // vanilla's PassByPosition: by position, the name is ignored, except where a
+                        // provider wants them numbered ("snowflake"), which vanilla's setting asks for
+                        sb.Append("global::Dapper.SqlMapper.Settings.UseIncrementalPseudoPositionalParameterNames ? ")
+                          .AppendVerbatimLiteral((++position).ToString(CultureInfo.InvariantCulture)).Append(" : ");
+                    }
+                    sb.AppendVerbatimLiteral(member.DbName).Append(";").NewLine();
                     WriteParameterBody(in ctx, sb, in member, source, hasHandler, handler, ref flags);
                     sb.Append("ps.Add(p);").NewLine();
 
@@ -1824,6 +1853,39 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
             }
             parameterIndex++;
         }
+
+        if (mode == WriteArgsMode.Add && literals is { DeferredPositional: true })
+        {
+            // SQL known only at run time: vanilla's PassByPosition, if it uses ?name?
+            sb.Append("PassByPosition(in cmd, global::Dapper.SqlSyntax.").Append(((SqlSyntax)literals.Syntax).ToString())
+              .Append(", global::Dapper.SqlMapper.Settings.UseIncrementalPseudoPositionalParameterNames);").NewLine();
+        }
+    }
+
+    /// <summary>
+    /// Pseudo-positional parameters: the members bound by position, in order, after those that
+    /// are not parameters at all (cancellation, row count), which keep their roles; any other
+    /// member is not a parameter (vanilla's <c>PassByPosition</c> drops it).
+    /// </summary>
+    private static EquatableArray<ParamMember> OrderByPosition(EquatableArray<ParamMember> members, EquatableArray<string> positional)
+    {
+        var ordered = new List<ParamMember>(members.Length);
+        foreach (var member in members)
+        {
+            if (member.IsMapped && (member.IsCancellation || member.IsRowCount)) ordered.Add(member);
+        }
+        foreach (var name in positional)
+        {
+            foreach (var member in members)
+            {
+                if (member.IsMapped && member.CodeName == name)
+                {
+                    ordered.Add(member);
+                    break;
+                }
+            }
+        }
+        return new(ordered.ToArray());
     }
 
     /// <summary>The <c>ps[...]</c> accessor for a parameter, by index or (when the parameter set is conditional) by name.</summary>

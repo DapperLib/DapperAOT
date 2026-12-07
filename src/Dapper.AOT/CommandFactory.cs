@@ -1,9 +1,11 @@
 ﻿using Dapper.Internal;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -82,6 +84,65 @@ public abstract class CommandFactory
             values[i] = format(tokens[i].GetParameterName(sql), args);
         }
         return SqlAnalysis.Lexing.SqlLiteralTokens.Replace(sql, tokens, values);
+    }
+
+    /// <summary>
+    /// Dapper's pseudo-positional parameters for SQL known only at run time, as vanilla's
+    /// <c>PassByPosition</c>: each <c>?name?</c> outside strings and comments that names a
+    /// parameter becomes <c>?</c>, and the parameters are those, in that order (others are
+    /// dropped); a <c>?name?</c> naming no parameter is left as written. Each name may be used
+    /// once. With <paramref name="incrementalNames"/>, the parameters are renamed 1, 2, 3...
+    /// </summary>
+    /// <remarks>This runs on every call, so the common case (no <c>?</c> at all) is a single inlined scan.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    protected static void PassByPosition(in UnifiedCommand command, SqlSyntax syntax, bool incrementalNames)
+    {
+        if (command.CommandType == CommandType.Text && SqlAnalysis.Lexing.SqlPseudoPositionalTokens.MayContain(command.CommandText))
+        {
+            PassByPositionSlow(in command, syntax, incrementalNames);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PassByPositionSlow(in UnifiedCommand command, SqlSyntax syntax, bool incrementalNames)
+    {
+        var ps = command.Parameters;
+        if (ps.Count == 0) return;
+        var sql = command.CommandText;
+        var tokens = SqlAnalysis.Lexing.SqlPseudoPositionalTokens.Find(sql, SqlAnalysis.Lexing.SqlDialect.FromSqlSyntax((int)syntax));
+        if (tokens is null) return;
+
+        var byName = new Dictionary<string, DbParameter>(ps.Count, StringComparer.Ordinal);
+        foreach (DbParameter p in ps)
+        {
+            if (!string.IsNullOrEmpty(p.ParameterName)) byName[p.ParameterName] = p;
+        }
+        var consumed = new HashSet<string>(StringComparer.Ordinal);
+        var values = new string?[tokens.Count];
+        bool first = true;
+        int index = 0;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            var key = tokens[i].GetParameterName(sql);
+            if (!consumed.Add(key))
+            {
+                throw new InvalidOperationException("When passing parameters by position, each parameter can only be referenced once");
+            }
+            if (byName.TryGetValue(key, out var p))
+            {
+                if (first)
+                {
+                    first = false;
+                    ps.Clear(); // only once we are sure the pattern is in use
+                }
+                if (incrementalNames) p.ParameterName = (++index).ToString(CultureInfo.InvariantCulture);
+                ps.Add(p);
+                byName.Remove(key);
+                values[i] = "?";
+            }
+            // otherwise left as written, for simple debugging
+        }
+        if (!first) command.CommandText = SqlAnalysis.Lexing.SqlLiteralTokens.Replace(sql, tokens, values);
     }
 
     private static readonly object[] s_BoxedInt32 = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
