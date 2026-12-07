@@ -162,7 +162,7 @@ list `Dapper` and `marc.gravell`, so which identity pushes changes nothing a con
   has the design and phases: rewrite `@name` to `$n`, then multi-statement SQL into `NpgsqlBatch`,
   plus a stretch goal of query shape (parameters, columns, cardinality) from a tokenizer that may be
   shared across dialects. Direction decided 2026-12-05 (see its Decisions section); #84 is the prior art.
-  Backlog: per-provider docs pages, with Npgsql rewrite benchmarks (see the note's **Next**).
+  Per-provider docs (`docs/postgresql.md`, `docs/sqlserver.md`) and the end-to-end `test/NpgsqlBenchmark` (vanilla / AOT / AOT with the rewrite) are on #243; the benchmark found the arm allocating more than the named path (constructors rather than the connection's recycled `CreateCommand()` / `CreateBatch()`), fixed in c1aee88.
 - **net48 is unverified since #216 and #214.** Both changed interceptor goldens, and that leg
   cannot run on Linux. One Windows run settles it; until then, the `.output.netfx.*` files went
   in on reasoning rather than on a green run.
