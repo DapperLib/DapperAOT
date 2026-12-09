@@ -1505,6 +1505,22 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
         var planMembers = parameterType.Members;
         if (planMembers.IsEmpty) return;
 
+        if (mode == WriteArgsMode.GetCancellationToken)
+        {
+            // only the token member matters here; the method has no "cmd" in scope, so the
+            // per-member Include(sql, ...) guards emitted for non-constant SQL cannot be used
+            foreach (var member in planMembers)
+            {
+                if (member.IsMapped && member.IsCancellation)
+                {
+                    sb.Append("return ").Append(source).Append(".").Append(member.CodeName).Append(";");
+                    return;
+                }
+            }
+            sb.Append("return default;");
+            return;
+        }
+
         // Add mode uses a shared "p" local, declared at method scope because the per-member
         // Include(...) guards each open their own block; a factory whose members all expand
         // (PackListParameters) never touches it, and declaring it then is CS0168
@@ -1529,15 +1545,8 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
 
             if (member.IsCancellation)
             {
-                if (mode == WriteArgsMode.GetCancellationToken)
-                {
-                    sb.Append("return ").Append(source).Append(".").Append(member.CodeName).Append(";");
-                }
-                else
-                {
-                    flags |= WriteArgsFlags.HasCancellation;
-                    continue;
-                }
+                flags |= WriteArgsFlags.HasCancellation;
+                continue;
             }
 
             if (member.IsRowCount)
@@ -1574,7 +1583,7 @@ public sealed partial class DapperInterceptorGenerator : InterceptorGeneratorBas
                 }
             }
 
-            if (first && mode != WriteArgsMode.GetCancellationToken)
+            if (first)
             {
                 sb.Append("var ps = cmd.Parameters;").NewLine();
                 if (needsParameterLocal)
