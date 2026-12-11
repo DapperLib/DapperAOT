@@ -52,7 +52,7 @@ public sealed partial class DapperInterceptorGenerator
         {
             sb.Append("global::System.Data.CommandType.").Append(commandTypeMode.ToString());
         }
-        sb.Append(", ").Append(Forward(methodParameters, "commandTimeout")).Append(HasParam(methodParameters, "commandTimeout") ? ".GetValueOrDefault()" : "").Append(", ");
+        sb.Append(", ").Append(ForwardCommandTimeout(methodParameters)).Append(", ");
         if (flags.HasAny(OperationFlags.HasParameters))
         {
             var index = factories.GetIndex(parameterType!, map, cache, additionalCommandState, out var subIndex);
@@ -174,4 +174,9 @@ public sealed partial class DapperInterceptorGenerator
 
     private static string Forward(in EquatableArray<MethodParam> methodParameters, string name)
         => HasParam(methodParameters, name) ? name : "default";
+
+    // An omitted or null command timeout is forwarded as -1, which leaves the command's timeout at the provider's
+    // default; forwarding 0 instead would remove the limit entirely.
+    private static string ForwardCommandTimeout(in EquatableArray<MethodParam> methodParameters)
+        => HasParam(methodParameters, "commandTimeout") ? "commandTimeout ?? -1" : "-1";
 }
