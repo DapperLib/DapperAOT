@@ -88,8 +88,7 @@ public sealed partial class DapperInterceptorGenerator
 
             // timeout
             sb.Append(", ")
-              .Append(Forward(methodParameters, "commandTimeout"))
-              .Append(HasParam(methodParameters, "commandTimeout") ? ".GetValueOrDefault()" : "")
+              .Append(ForwardCommandTimeout(methodParameters))
               .Append(", ");
 
             // commandFactory
